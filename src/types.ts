@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: AudioSettings = {
   micVolume: 1.0,
   speakerVolume: 0.85,
   isMuted: false,
-  showWaveform: true,
+  showWaveform: false,
   lowCutEnabled: true,
   limiterEnabled: true,
   noiseReduction: true,
@@ -83,7 +83,7 @@ export interface MeterReading {
 
 export interface TapeProjectMeta {
   filetypeVersion: number;
-  format: 'silver-deck-tape';
+  format: 'Angel-deck-tape';
   title: string;
   sampleRate: number;
   bitDepth: 16;

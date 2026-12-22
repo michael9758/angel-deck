@@ -1,6 +1,6 @@
 {
-  "name": "Silver Deck — Single-Track Voice Recorder",
-  "description": "A calm, brushed-aluminum single-track cassette recorder designed for poetry recitals and solo podcasts, featuring a glowing analog VU meter, native-rate WAV export, undo/redo with cue-back, and browser auto-save.",
+  "name": "Angel Deck : A Simple Retro Voice Recorder",
+  "description": "A retro styled, brushed aluminum single-track audio recorder that runs directly in the browser.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": []
 }
