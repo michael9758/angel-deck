@@ -1,0 +1,417 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-desk: #bfc5ce;
+  --color-aluminum-hi: #edeff3;
+  --color-aluminum-mid: #d7dbe2;
+  --color-aluminum-lo: #c5cbd4;
+  --color-groove: #9ea6b2;
+  --color-ink: #1e232a;
+  --color-ink-muted: #4b5461;
+  --color-bezel: #1d2229;
+  --color-bezel-deep: #12151a;
+  --color-amber-glow: #ffcf7a;
+  --color-amber-deep: #e89820;
+  --color-signal-red: #c4362c;
+  --color-signal-red-glow: #ff5548;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background:
+      radial-gradient(ellipse at 50% 0%, #d2d7de 0%, #bfc5ce 58%, #adb4be 100%);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  [role="switch"]:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+}
+
+/* Realistic molded & brushed aluminum deck chassis */
+.brushed-aluminum {
+  background-color: #d7dbe2;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.24) 0px,
+      rgba(255, 255, 255, 0.24) 1px,
+      rgba(0, 0, 0, 0.016) 1px,
+      rgba(0, 0, 0, 0.016) 2px,
+      transparent 2px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #eaedf1 0%, #dfe3e9 12%, #d3d8e0 55%, #c5cbd4 92%, #b9c0ca 100%);
+  box-shadow:
+    0 34px 64px -18px rgba(18, 22, 30, 0.48),
+    0 12px 24px -6px rgba(18, 22, 30, 0.22),
+    inset 0 2px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -3px 2px rgba(96, 104, 116, 0.45),
+    inset 2px 0 2px rgba(255, 255, 255, 0.45),
+    inset -2px 0 2px rgba(105, 112, 124, 0.32),
+    0 0 0 1px rgba(82, 90, 102, 0.35);
+}
+
+/* Machined vertical parting groove (mirrors the physical seam lines on the hardware render) */
+.machined-seam-v {
+  width: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(35, 42, 52, 0.36) 0%,
+    rgba(35, 42, 52, 0.24) 45%,
+    rgba(255, 255, 255, 0.78) 55%,
+    rgba(255, 255, 255, 0.35) 100%
+  );
+}
+
+/* Machined horizontal parting groove */
+.machined-seam-h {
+  height: 2px;
+  background: linear-gradient(
+    180deg,
+    rgba(35, 42, 52, 0.32) 0%,
+    rgba(35, 42, 52, 0.16) 45%,
+    rgba(255, 255, 255, 0.82) 55%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+}
+
+/* Flush brushed aluminum cassette door with deep molded perimeter groove */
+.cassette-door {
+  background-color: #d4d9e0;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.18) 0px,
+      rgba(255, 255, 255, 0.18) 1px,
+      rgba(0, 0, 0, 0.015) 1px,
+      rgba(0, 0, 0, 0.015) 2px
+    ),
+    linear-gradient(180deg, #e0e4ea 0%, #d4d8df 48%, #c6ccd5 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.78),
+    inset 0 -2px 4px rgba(55, 62, 72, 0.28),
+    inset 2px 0 3px rgba(255, 255, 255, 0.45),
+    0 0 0 2px rgba(32, 38, 48, 0.42),
+    0 0 0 3px rgba(255, 255, 255, 0.62);
+}
+
+/* Deeply recessed smoked glass cassette viewing slot */
+.cassette-window {
+  background:
+    radial-gradient(ellipse at 50% 50%, #1c2026 0%, #111419 72%, #0a0c0f 100%);
+  box-shadow:
+    inset 0 5px 14px rgba(0, 0, 0, 0.92),
+    inset 0 -2px 6px rgba(255, 255, 255, 0.08),
+    0 0 0 3px #1c2026,
+    0 2px 1px rgba(255, 255, 255, 0.85);
+}
+
+/* Subtle recessed well on brushed aluminum */
+.aluminum-well {
+  background: linear-gradient(180deg, #c7cdd6 0%, #d3d8e0 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(24, 30, 40, 0.22),
+    inset 0 0 0 1px rgba(60, 68, 80, 0.16),
+    0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+/* Deep anodized charcoal instrument bezel */
+.instrument-bezel {
+  background: linear-gradient(180deg, #272d36 0%, #191e24 100%);
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 2px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Glowing amber incandescent analog VU window */
+.vu-glass {
+  background:
+    radial-gradient(ellipse at 50% 112%, rgba(255, 206, 114, 0.95) 0%, rgba(242, 172, 68, 0.78) 46%, rgba(190, 122, 34, 0.74) 100%);
+  box-shadow:
+    inset 0 10px 22px rgba(48, 24, 2, 0.38),
+    inset 0 -8px 16px rgba(255, 224, 148, 0.45),
+    inset 0 0 0 1px rgba(84, 46, 10, 0.48),
+    0 0 22px rgba(245, 166, 35, 0.2);
+}
+
+.vu-glass-off {
+  background: linear-gradient(180deg, #d7d3c6 0%, #c4beb0 100%);
+  box-shadow:
+    inset 0 8px 16px rgba(32, 30, 26, 0.28),
+    inset 0 0 0 1px rgba(60, 56, 48, 0.35);
+}
+
+/* Mechanical rolling-drum counter digit cells (echoes render's 1 1 2 drum counter) */
+.drum-counter-bezel {
+  background: linear-gradient(180deg, #16191f 0%, #242932 50%, #14171c 100%);
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.85),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 2px 0 rgba(255, 255, 255, 0.75);
+}
+
+.drum-digit {
+  background: linear-gradient(
+    180deg,
+    #0e1014 0%,
+    #252a32 22%,
+    #313742 50%,
+    #232830 78%,
+    #0d0f13 100%
+  );
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.75),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.75),
+    inset -1px 0 0 rgba(255, 255, 255, 0.08);
+  color: #f6efe0;
+}
+
+/* Iconic deeply recessed trough for tall sculpted piano-key transport buttons */
+.transport-trough {
+  background: linear-gradient(180deg, #21262d 0%, #2d333c 35%, #1c2026 100%);
+  box-shadow:
+    inset 0 6px 14px rgba(0, 0, 0, 0.78),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(24, 30, 38, 0.45),
+    0 2px 0 rgba(255, 255, 255, 0.88);
+}
+
+/* Realistic tall brushed-aluminum piano key (modeled directly on the attached render) */
+.piano-key {
+  background:
+    linear-gradient(
+      180deg,
+      #eceff3 0%,
+      #dfe3e8 14%,
+      #cfd4dc 54%,
+      #b7bec8 66%,
+      #7c838f 80%,
+      #4a505a 92%,
+      #606772 100%
+    );
+  color: #1f242c;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.92),
+    inset 1px 0 0 rgba(255, 255, 255, 0.6),
+    inset -1px 0 0 rgba(70, 77, 88, 0.38),
+    0 10px 16px -4px rgba(0, 0, 0, 0.72),
+    0 4px 0 #262b33;
+  transition: transform 95ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 95ms cubic-bezier(0.16, 1, 0.3, 1), filter 120ms ease;
+}
+
+.piano-key:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.piano-key:active:not(:disabled),
+.piano-key.is-pressed {
+  transform: translateY(6px);
+  background:
+    linear-gradient(
+      180deg,
+      #c6ccd5 0%,
+      #bec5cf 18%,
+      #b0b7c2 56%,
+      #9aa2ae 68%,
+      #636a75 84%,
+      #3d424b 95%,
+      #4e545f 100%
+    );
+  box-shadow:
+    inset 0 4px 8px rgba(20, 24, 32, 0.42),
+    inset 1px 0 0 rgba(255, 255, 255, 0.35),
+    inset -1px 0 0 rgba(55, 62, 72, 0.45),
+    0 3px 6px rgba(0, 0, 0, 0.65),
+    0 1px 0 #1f242b;
+}
+
+/* Red subtle top accent for Record piano key while preserving realistic brushed-metal silhouette */
+.piano-key-rec {
+  background:
+    linear-gradient(
+      180deg,
+      #e2574d 0%,
+      #cd3d33 16%,
+      #b83228 54%,
+      #97261e 66%,
+      #601712 82%,
+      #3d0e0a 94%,
+      #4f1410 100%
+    );
+  color: #ffffff;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 200, 195, 0.65),
+    inset 1px 0 0 rgba(255, 190, 185, 0.35),
+    inset -1px 0 0 rgba(65, 14, 10, 0.45),
+    0 10px 16px -4px rgba(0, 0, 0, 0.72),
+    0 4px 0 #26100e;
+}
+
+.piano-key-rec:active:not(:disabled),
+.piano-key-rec.is-pressed {
+  transform: translateY(6px);
+  background:
+    linear-gradient(
+      180deg,
+      #b83228 0%,
+      #a5281f 20%,
+      #92221a 56%,
+      #781b14 70%,
+      #4a100c 86%,
+      #2d0907 100%
+    );
+  box-shadow:
+    inset 0 4px 10px rgba(45, 8, 6, 0.55),
+    0 3px 8px rgba(180, 32, 24, 0.45),
+    0 1px 0 #1f0a08;
+}
+
+/* Recessed engraved jewel lamp (like MIC STATUS / POWER / RECORD in the render) */
+.jewel-bezel {
+  background: radial-gradient(circle at 50% 60%, #7d8591 0%, #3a404a 55%, #1d2128 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.72),
+    0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.rec-lamp-on {
+  background: radial-gradient(circle at 38% 35%, #ffaca4 0%, #ef3b2d 48%, #9b1c14 100%);
+  box-shadow:
+    0 0 12px rgba(239, 59, 45, 0.92),
+    inset 0 1px 2px rgba(255, 224, 220, 0.85);
+}
+
+.rec-lamp-off {
+  background: radial-gradient(circle at 38% 35%, #7c4945 0%, #482320 60%, #2a1311 100%);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.75);
+}
+
+.green-lamp-on {
+  background: radial-gradient(circle at 38% 35%, #d6ff9a 0%, #7ec92a 52%, #3a6b0f 100%);
+  box-shadow:
+    0 0 10px rgba(126, 201, 42, 0.8),
+    inset 0 1px 1px rgba(240, 255, 220, 0.8);
+}
+
+/* Deep recessed fader slot & ribbed metallic cap with orange indicator (mirrors render's VOLUME slider) */
+.fader-trough {
+  background: linear-gradient(90deg, #252a32 0%, #39404b 48%, #1e232a 100%);
+  box-shadow:
+    inset 0 4px 8px rgba(0, 0, 0, 0.78),
+    inset 2px 0 4px rgba(0, 0, 0, 0.45),
+    0 1px 0 rgba(255, 255, 255, 0.85),
+    0 -1px 0 rgba(40, 48, 58, 0.45);
+}
+
+.fader-slot {
+  background: linear-gradient(90deg, #0b0d10 0%, #191d23 50%, #0b0d10 100%);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+.fader-cap-metallic {
+  background:
+    /* Ribbed machined grip grooves */
+    repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 5px,
+      rgba(20, 25, 32, 0.28) 5px,
+      rgba(20, 25, 32, 0.28) 6px,
+      rgba(255, 255, 255, 0.55) 6px,
+      rgba(255, 255, 255, 0.55) 7px
+    ),
+    linear-gradient(180deg, #f3f5f8 0%, #cfd5de 36%, #aeb5c0 50%, #cfd5de 64%, #9aa2ae 100%);
+  box-shadow:
+    0 6px 12px rgba(0, 0, 0, 0.55),
+    0 2px 3px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(45, 52, 62, 0.55),
+    inset 0 0 0 1px rgba(55, 62, 74, 0.48);
+}
+
+/* Engraved top bar hardware buttons */
+.deck-action-btn {
+  background: linear-gradient(180deg, #f2f4f7 0%, #d9dde4 100%);
+  color: #1c2128;
+  box-shadow:
+    0 2px 3px rgba(20, 26, 36, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 1px rgba(96, 106, 120, 0.36);
+  transition: transform 100ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.deck-action-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffffff 0%, #e4e8ee 100%);
+}
+
+.deck-action-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, #d1d6de 0%, #dee2e8 100%);
+  box-shadow:
+    inset 0 1px 3px rgba(20, 26, 36, 0.22),
+    inset 0 0 0 1px rgba(92, 102, 116, 0.44);
+}
+
+.deck-action-btn-primary {
+  background: linear-gradient(180deg, #323944 0%, #1d2229 100%);
+  color: #f8fafc;
+  box-shadow:
+    0 2px 5px rgba(18, 24, 34, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 100ms ease, background 140ms ease;
+}
+
+.deck-action-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #3d4654 0%, #242a33 100%);
+}
+
+.deck-action-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Reel rotation animations */
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.reel-spin {
+  animation: spin-slow var(--reel-duration, 3.2s) linear infinite;
+}
+
+.reel-spin-reverse {
+  animation: spin-slow var(--reel-duration, 0.5s) linear infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-spin,
+  .reel-spin-reverse {
+    animation: none;
+  }
+  .piano-key,
+  .piano-key-rec,
+  .deck-action-btn,
+  .deck-action-btn-primary {
+    transition: none;
+  }
+}
