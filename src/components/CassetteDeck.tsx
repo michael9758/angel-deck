@@ -3,7 +3,7 @@ import { formatTime } from '../audio/format';
 import { WaveformTimeline } from './WaveformTimeline';
 
 const CASSETTE_IMAGE_PATH =
-  '/assets/aistudio/17980942352584786767463125599626_a5473454.jpg';
+  `${import.meta.env.BASE_URL}assets/aistudio/17980942352584786767463125599626_a5473454.jpg`;
 
 interface CassetteDeckProps {
   mode: TransportMode;
@@ -118,10 +118,10 @@ export function CassetteDeck({
           : '0.43s'
       : '3.2s';
 
-  // Shift visible wound magnetic tape packs smoothly between left and right spools inside the center window
+  // Shift visible wound magnetic tape packs smoothly between spools inside the center window (reversed per user preference)
   const progress = duration > 0 ? Math.max(0, Math.min(1, position / duration)) : 0;
-  const leftPackSize = 185 - progress * 72; // % of window height
-  const rightPackSize = 113 + progress * 72;
+  const leftPackSize = 113 + progress * 72; // % of window height
+  const rightPackSize = 185 - progress * 72;
 
   return (
     <div className="cassette-door rounded-xl p-3.5 sm:p-6 flex flex-col justify-between gap-4 relative overflow-hidden">
