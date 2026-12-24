@@ -5,7 +5,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ChevronDown,
   Download,
   FilePlus,
   FolderOpen,
@@ -664,7 +663,7 @@ export default function App() {
               onClick={handleExportWav}
               disabled={!engineState.hasAudio}
               title="Export recording as a WAV file"
-              className="deck-action-btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+              className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <Download className="w-4 h-4 shrink-0" />
               <span>Export</span>
@@ -764,7 +763,7 @@ export default function App() {
                   }}
                   disabled={!engineState.hasAudio}
                   title="Export recording as a WAV file"
-                  className="deck-action-btn-primary inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="deck-action-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Download className="w-4 h-4 shrink-0" />
                   <span>Export</span>
@@ -847,15 +846,15 @@ export default function App() {
               }}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                {/* Tiny machined corner screw accent */}
                 <span
                   aria-hidden="true"
-                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/30 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)] relative"
-                  style={{
-                    background: 'radial-gradient(circle at 35% 35%, #b8c0ca, #69727e)',
-                  }}
+                  className="deck-toggle-track relative w-10 h-5 rounded-full shrink-0 bg-[#949eab]"
                 >
-                  <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[5px] h-px bg-black/55 rotate-[-35deg]" />
+                  <span
+                    className={`deck-toggle-knob absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-transform ${
+                      metersOpen ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
                 </span>
                 <span className="text-[11px] font-semibold tracking-[0.12em] sm:tracking-[0.14em] uppercase text-[#1e232a] whitespace-nowrap">
                   <span className="sm:hidden">Meters &amp; Levels</span>
@@ -884,13 +883,6 @@ export default function App() {
                   }`}
                 >
                   {statusText}
-                </span>
-                <span className="deck-action-btn w-7 h-7 rounded-[5px] flex items-center justify-center">
-                  <ChevronDown
-                    className={`w-4 h-4 transition-transform duration-200 ${
-                      metersOpen ? 'rotate-180' : 'rotate-0'
-                    }`}
-                  />
                 </span>
               </div>
             </button>
@@ -1041,7 +1033,7 @@ export default function App() {
                         ? 'Already at the start of the recording (↓)'
                         : 'No recording yet (↓)'
                   }
-                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:cursor-not-allowed"
                 >
                   <SkipBack className="w-4 h-4 shrink-0" />
                   <span className="hidden sm:inline">Prev</span>
@@ -1061,7 +1053,7 @@ export default function App() {
                         ? 'Already at the end of the recording (↑)'
                         : 'No recording yet (↑)'
                   }
-                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:cursor-not-allowed"
                 >
                   <span className="hidden sm:inline">Next</span>
                   <SkipForward className="w-4 h-4 shrink-0" />
@@ -1079,7 +1071,7 @@ export default function App() {
                         ? `Take ${currentTakeNumber} is outside the 10-step undo history`
                         : 'No takes to undo yet (Ctrl+Z)'
                   }
-                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:cursor-not-allowed"
                 >
                   <Undo2 className="w-4 h-4 shrink-0" />
                   <span className="hidden sm:inline">Undo</span>
@@ -1095,7 +1087,7 @@ export default function App() {
                       ? `Redo take (${engineState.redoCount} available) — Ctrl+Y or Ctrl+Shift+Z`
                       : 'Nothing to redo (Ctrl+Y or Ctrl+Shift+Z)'
                   }
-                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:cursor-not-allowed"
                 >
                   <Redo2 className="w-4 h-4 shrink-0" />
                   <span className="hidden sm:inline">Redo</span>

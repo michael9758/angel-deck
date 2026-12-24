@@ -275,12 +275,10 @@ export function CassetteDeck({
           className="inline-flex items-center gap-2.5 cursor-pointer select-none group"
         >
           <span
-            className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${
-              showWaveform ? 'bg-[#1d2229]' : 'bg-[#949eab]'
-            }`}
+            className="deck-toggle-track relative w-10 h-5 rounded-full shrink-0 bg-[#949eab]"
           >
             <span
-              className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+              className={`deck-toggle-knob absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-transform ${
                 showWaveform ? 'translate-x-5' : 'translate-x-0'
               }`}
             />

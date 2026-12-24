@@ -815,10 +815,10 @@ export class TapeEngine {
       this.triggerClick('play');
     }
 
-    // If parked right at the end, cue back to beginning automatically
+    // If parked right at the end, play the last 3 seconds and stop automatically at the end
     const duration = this.getDuration();
     if (this.position >= duration - 0.05) {
-      this.position = 0;
+      this.position = Math.max(0, duration - 3);
     }
 
     this.mode = 'playing';
@@ -1002,7 +1002,10 @@ export class TapeEngine {
       this.emit('rew-speed');
       return;
     }
-    if (this.position <= 0) return;
+    if (this.position <= 0) {
+      if (this.mode !== 'recording') this.triggerClick('rew');
+      return;
+    }
 
     const wasRecording = this.mode === 'recording';
     this.haltCurrentMode(true);
@@ -1057,7 +1060,10 @@ export class TapeEngine {
       return;
     }
     const duration = this.getDuration();
-    if (this.position >= duration) return;
+    if (this.position >= duration) {
+      if (this.mode !== 'recording') this.triggerClick('ffwd');
+      return;
+    }
 
     const wasRecording = this.mode === 'recording';
     this.haltCurrentMode(true);

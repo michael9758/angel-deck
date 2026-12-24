@@ -75,7 +75,7 @@ export const TransportControls = memo(function TransportControls({
       hint: '← Left',
       active: isRewActive,
       speedLabel: isRewActive ? `${shuttleSpeed}×` : null,
-      disabled: position <= 0 && !isRewActive,
+      disabled: false,
       onClick: onRewind,
       title: 'Rewind (Left Arrow) — tap repeatedly for 1×, 2×, 3× speed',
       isRec: false,
@@ -87,7 +87,7 @@ export const TransportControls = memo(function TransportControls({
       hint: 'Right →',
       active: isFwdActive,
       speedLabel: isFwdActive ? `${shuttleSpeed}×` : null,
-      disabled: position >= duration && !isFwdActive,
+      disabled: false,
       onClick: onFastForward,
       title: 'Fast-forward (Right Arrow) — tap repeatedly for 1×, 2×, 3× speed',
       isRec: false,
@@ -155,7 +155,7 @@ export const TransportControls = memo(function TransportControls({
         </div>
 
         {/* Deeply recessed trough containing tightly nestled brushed-metal piano keys */}
-        <div className="transport-trough rounded-[8px] px-2 pt-1.5 pb-3.5">
+        <div className="transport-trough rounded-[8px] px-2 pt-1.5 pb-2.5 lg:pb-3.5">
           <div className="grid grid-cols-6 gap-[3px]">
             {keys.map((key) => (
               <button
@@ -185,7 +185,7 @@ export const TransportControls = memo(function TransportControls({
           </div>
 
           {/* Shortcut keycaps share the exact same grid-cols-6 gap-[3px] columns */}
-          <div className="grid grid-cols-6 gap-[3px] pt-2.5 text-center">
+          <div className="hidden lg:grid grid-cols-6 gap-[3px] pt-2.5 text-center">
             {keys.map((key) => (
               <div key={`hint-${key.id}`} className="flex justify-center min-w-0">
                 <kbd className="text-[10px] sm:text-[11px] font-mono font-semibold leading-none px-1 sm:px-1.5 py-0.5 rounded bg-black/45 border border-white/20 text-[#f1f5f9] whitespace-nowrap">

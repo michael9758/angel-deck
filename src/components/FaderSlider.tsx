@@ -150,12 +150,10 @@ export const FaderSlider = memo(function FaderSlider({
                       ? 'Unmute speaker output (M)'
                       : 'Mute speaker output (M)'
                 }
-                className={`relative w-10 h-5 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
-                  isEffectivelyMuted ? 'bg-[#1d2229]' : 'bg-[#949eab]'
-                }`}
+                className="deck-toggle-track relative w-10 h-5 rounded-full shrink-0 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed bg-[#949eab]"
               >
                 <span
-                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                  className={`deck-toggle-knob absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-transform ${
                     isEffectivelyMuted ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
@@ -166,11 +164,7 @@ export const FaderSlider = memo(function FaderSlider({
       </div>
 
       {/* Numeric readout */}
-      <span
-        className={`text-[14px] font-mono tabular-nums font-semibold ${
-          isEffectivelyMuted ? 'text-[#9e271f]' : 'text-[#2b323d]'
-        }`}
-      >
+      <span className="text-[14px] font-mono tabular-nums font-semibold text-[#2b323d]">
         {isAutoMuted ? 'Auto-muted' : isMuted ? 'Muted' : `${percentDisplay}%`}
       </span>
 
@@ -269,10 +263,7 @@ export const FaderSlider = memo(function FaderSlider({
                   className="absolute bottom-0 inset-x-0 rounded-full transition-colors"
                   style={{
                     height: `${Math.max(0, Math.min(100, ratio * 100))}%`,
-                    background:
-                      isEffectivelyMuted
-                        ? 'rgba(196, 54, 44, 0.5)'
-                        : 'rgba(232, 122, 42, 0.55)',
+                    background: 'rgba(232, 122, 42, 0.55)',
                   }}
                 />
               </div>
@@ -292,11 +283,7 @@ export const FaderSlider = memo(function FaderSlider({
                 className="block w-full transition-all duration-100"
                 style={{
                   height: isAtDetent ? '4px' : '3px',
-                  background: isEffectivelyMuted
-                    ? '#b83228'
-                    : isAtDetent
-                      ? '#f27824'
-                      : '#e67224',
+                  background: isAtDetent ? '#f27824' : '#e67224',
                   boxShadow: isAtDetent
                     ? '0 0 8px rgba(242, 120, 36, 0.75)'
                     : '0 1px 2px rgba(0,0,0,0.2)',

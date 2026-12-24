@@ -117,20 +117,22 @@ function scheduleClick(ctx: AudioContext, sound: ClickSound): void {
       break;
 
     case 'rew':
-    case 'ffwd':
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(sound === 'rew' ? 1050 : 1220, now);
-      filter.Q.setValueAtTime(2.4, now);
+    case 'ffwd': {
+      // Crisp Stop-style aluminum piano-key latch matching the other transport buttons
+      const isRew = sound === 'rew';
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(isRew ? 780 : 820, now);
       env.gain.setValueAtTime(0.001, now);
-      env.gain.linearRampToValueAtTime(0.6, now + 0.002);
+      env.gain.linearRampToValueAtTime(0.8, now + 0.002);
       env.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
 
-      thump.type = 'triangle';
-      thump.frequency.setValueAtTime(165, now);
-      thump.frequency.exponentialRampToValueAtTime(88, now + 0.028);
-      thumpEnv.gain.setValueAtTime(0.35, now);
-      thumpEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.034);
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(isRew ? 136 : 144, now);
+      thump.frequency.exponentialRampToValueAtTime(isRew ? 50 : 56, now + 0.028);
+      thumpEnv.gain.setValueAtTime(0.52, now);
+      thumpEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
       break;
+    }
 
     case 'detent':
       // Crisp, tactile center-detent notch tick for the mic level fader

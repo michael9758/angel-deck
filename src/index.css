@@ -54,7 +54,7 @@
       transparent 2px,
       transparent 3px
     ),
-    linear-gradient(180deg, #eaedf1 0%, #dfe3e9 12%, #d3d8e0 55%, #c5cbd4 92%, #b9c0ca 100%);
+    linear-gradient(180deg, #eaedf1 0px, #dfe3e9 80px, #d3d8e0 340px, #c5cbd4 620px, #c5cbd4 100%);
   box-shadow:
     0 34px 64px -18px rgba(18, 22, 30, 0.48),
     0 12px 24px -6px rgba(18, 22, 30, 0.22),
@@ -350,27 +350,61 @@
     inset 0 0 0 1px rgba(55, 62, 74, 0.48);
 }
 
-/* Engraved top bar hardware buttons */
+/* Vintage tape-deck action button seated in a crisp black recessed faceplate cutout */
 .deck-action-btn {
-  background: linear-gradient(180deg, #f2f4f7 0%, #d9dde4 100%);
+  background: linear-gradient(180deg, #f3f5f8 0%, #e1e5eb 46%, #cfd5de 88%, #b9c1cc 100%);
   color: #1c2128;
   box-shadow:
-    0 2px 3px rgba(20, 26, 36, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    inset 0 0 0 1px rgba(96, 106, 120, 0.36);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -2px 1px rgba(24, 28, 35, 0.28),
+    inset 1px 0 0 rgba(255, 255, 255, 0.55),
+    inset -1px 0 0 rgba(40, 46, 56, 0.22),
+    0 -2.25px 0 0.75px #111419,
+    0 0 0 2.25px #1a1e25,
+    0 2px 4px rgba(14, 18, 24, 0.34);
   transition: transform 100ms ease, background 140ms ease, box-shadow 140ms ease;
 }
 
 .deck-action-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, #ffffff 0%, #e4e8ee 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #ebeff3 46%, #d9dee6 88%, #c7cfd9 100%);
 }
 
 .deck-action-btn:active:not(:disabled) {
   transform: translateY(1px);
-  background: linear-gradient(180deg, #d1d6de 0%, #dee2e8 100%);
+  background: linear-gradient(180deg, #cfd5de 0%, #dde1e8 60%, #d2d7df 100%);
   box-shadow:
-    inset 0 1px 3px rgba(20, 26, 36, 0.22),
-    inset 0 0 0 1px rgba(92, 102, 116, 0.44);
+    inset 0 2px 4px rgba(16, 20, 28, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 -1.5px 0 0.75px #111419,
+    0 0 0 2.25px #1a1e25,
+    0 1px 2px rgba(14, 18, 24, 0.28);
+}
+
+.deck-action-btn:disabled {
+  opacity: 1;
+  color: rgba(28, 33, 40, 0.38);
+  background: linear-gradient(180deg, #dde1e7 0%, #d0d5dd 50%, #c1c7d0 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1.5px 1px rgba(24, 28, 35, 0.16),
+    0 -2.25px 0 0.75px #111419,
+    0 0 0 2.25px #1a1e25,
+    0 2px 4px rgba(14, 18, 24, 0.28);
+}
+
+/* Crisp vintage recessed black faceplate border for sliding toggle switches */
+.deck-toggle-track {
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.55),
+    0 -1.5px 0 0.75px #111419,
+    0 0 0 2.25px #1a1e25,
+    0 1px 2px rgba(14, 18, 24, 0.25);
+}
+
+.deck-toggle-knob {
+  background: #1a1e25;
+  border: 2.4px solid #e8ecf0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .deck-action-btn-primary {

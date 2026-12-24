@@ -31,12 +31,10 @@ function SettingToggle({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative shrink-0 w-12 h-7 rounded-full transition-colors cursor-pointer ${
-          checked ? 'bg-[#1d2229]' : 'bg-[#aeb6c2]'
-        }`}
+        className="deck-toggle-track relative shrink-0 w-12 h-7 rounded-full cursor-pointer bg-[#949eab]"
       >
         <span
-          className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+          className={`deck-toggle-knob absolute top-1 left-1 w-5 h-5 rounded-full transition-transform ${
             checked ? 'translate-x-5' : 'translate-x-0'
           }`}
         />

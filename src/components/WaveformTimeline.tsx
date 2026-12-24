@@ -351,7 +351,7 @@ export function WaveformTimeline({
         >
           <ChevronLeft className="w-4 h-4 stroke-[2.2]" />
         </button>
-        <span className="pointer-events-none text-[14px] font-mono tabular-nums text-slate-200/95 px-1.5 py-0.5 rounded bg-black/50 leading-none">
+        <span className="pointer-events-none text-[12.6px] sm:text-[14px] font-mono tabular-nums text-slate-200/95 px-1.5 py-0.5 rounded bg-black/50 leading-none">
           {formatTime(viewStart)}
         </span>
       </div>
@@ -367,13 +367,13 @@ export function WaveformTimeline({
         >
           <ChevronRight className="w-4 h-4 stroke-[2.2]" />
         </button>
-        <span className="pointer-events-none text-[14px] font-mono tabular-nums text-slate-200/95 px-1.5 py-0.5 rounded bg-black/50 leading-none">
+        <span className="pointer-events-none text-[12.6px] sm:text-[14px] font-mono tabular-nums text-slate-200/95 px-1.5 py-0.5 rounded bg-black/50 leading-none">
           {formatTime(viewEnd)}
         </span>
       </div>
 
       {/* Centered status / page label aligned with bottom timestamps */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-1.5 flex items-center justify-center text-[14px] font-mono tabular-nums">
+      <div className="pointer-events-none absolute inset-x-0 bottom-1.5 flex items-center justify-center text-[12.6px] sm:text-[14px] font-mono tabular-nums">
         {isRecording && lastTakeStart !== null ? (
           <span className="text-red-300 px-2 py-0.5 rounded bg-black/50 leading-none">
             Recording from {formatTime(lastTakeStart)}
