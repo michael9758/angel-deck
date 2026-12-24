@@ -99,13 +99,13 @@ export function SettingsModal({
         <div className="mt-2">
           <SettingToggle
             label="Low-Cut Rumble Filter (80 Hz)"
-            description="Gently removes desk bumps, footsteps, and room hum without affecting voice warmth."
+            description="Gently removes desk bumps, footsteps, and room hum without affecting audio warmth."
             checked={settings.lowCutEnabled}
             onChange={(val) => onUpdate({ lowCutEnabled: val })}
           />
           <SettingToggle
             label="Soft Safety Limiter"
-            description="Quietly catches sudden loud lines so recordings stay smooth and free of harsh distortion."
+            description="Carefully handles sudden loud sounds so recordings stay smooth and free of harsh distortion."
             checked={settings.limiterEnabled}
             onChange={(val) => onUpdate({ limiterEnabled: val })}
           />
@@ -117,7 +117,7 @@ export function SettingsModal({
           />
           <SettingToggle
             label="Mechanical Button & Tape Sounds"
-            description="Play physical switch clicks, motor whir for rew/ffwd, and the mic fader notch tick (delayed around recording so clicks are never captured)."
+            description="Turn on for physical key clicks and motor whir. These sounds don't affect recordings."
             checked={settings.mechanicalClicks}
             onChange={(val) => onUpdate({ mechanicalClicks: val })}
           />
