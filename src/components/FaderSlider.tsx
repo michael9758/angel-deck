@@ -9,6 +9,9 @@ interface FaderSliderProps {
   max?: number;
   step?: number;
   detentValue?: number;
+  detentSnapZone?: number;
+  detentReleaseZone?: number;
+  onDetentEnter?: () => void;
   onChange: (value: number) => void;
   disabled?: boolean;
   isAutoMuted?: boolean;
@@ -25,6 +28,9 @@ export function FaderSlider({
   max = 1,
   step = 0.01,
   detentValue,
+  detentSnapZone = 0.065,
+  detentReleaseZone = 0.082,
+  onDetentEnter,
   onChange,
   disabled = false,
   isAutoMuted = false,
@@ -42,6 +48,30 @@ export function FaderSlider({
       : null;
   const isAtDetent =
     detentValue !== undefined && Math.abs(value - detentValue) < 0.005;
+  const wasAtDetentRef = useRef(isAtDetent);
+  wasAtDetentRef.current = isAtDetent;
+
+  const notifyDetentLock = () => {
+    onDetentEnter?.();
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(10);
+      }
+    } catch {
+      // Ignore if vibration API is blocked
+    }
+  };
+
+  const commitValue = (rawNext: number, enteredDetent: boolean) => {
+    const clamped = Math.max(min, Math.min(max, Number(rawNext.toFixed(3))));
+    if (enteredDetent && !wasAtDetentRef.current) {
+      wasAtDetentRef.current = true;
+      notifyDetentLock();
+    } else if (!enteredDetent) {
+      wasAtDetentRef.current = false;
+    }
+    onChange(clamped);
+  };
 
   const updateFromClientY = (clientY: number) => {
     if (!railRef.current || disabled) return;
@@ -49,15 +79,23 @@ export function FaderSlider({
     const raw = 1 - (clientY - rect.top) / rect.height;
     const clamped = Math.max(0, Math.min(1, raw));
     let next = min + clamped * (max - min);
+    let lockedToDetent = false;
 
-    // Gentle magnetic snap onto the detent notch (e.g. 100%)
-    if (detentValue !== undefined && Math.abs(next - detentValue) <= 0.035) {
-      next = detentValue;
+    // Tactile magnetic detent with hysteresis: snaps firmly in and resists leaving slightly
+    if (detentValue !== undefined) {
+      const dist = Math.abs(next - detentValue);
+      const threshold = wasAtDetentRef.current ? detentReleaseZone : detentSnapZone;
+      if (dist <= threshold) {
+        next = detentValue;
+        lockedToDetent = true;
+      } else {
+        next = Math.round(next / step) * step;
+      }
     } else {
       next = Math.round(next / step) * step;
     }
 
-    onChange(Math.max(min, Math.min(max, Number(next.toFixed(3)))));
+    commitValue(next, lockedToDetent);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -73,7 +111,7 @@ export function FaderSlider({
 
   const handleDoubleClick = () => {
     if (disabled || detentValue === undefined) return;
-    onChange(detentValue);
+    commitValue(detentValue, true);
   };
 
   // Evenly spaced scale ticks along exact cap-center travel
@@ -110,7 +148,7 @@ export function FaderSlider({
 
       {/* Numeric readout */}
       <span
-        className={`text-xs font-mono tabular-nums font-semibold ${
+        className={`text-[14px] font-mono tabular-nums font-semibold ${
           isEffectivelyMuted ? 'text-[#9e271f]' : 'text-[#2b323d]'
         }`}
       >
@@ -146,20 +184,24 @@ export function FaderSlider({
             </div>
           ))}
 
-          {/* Bold machined detent notch ONLY (no text label, original mark widths preserved) */}
+          {/* Bold machined detent notch with tactile lock highlight */}
           {detentRatio !== null && (
             <div
-              className="pointer-events-none absolute left-1 right-1 flex items-center justify-between z-0"
+              className="pointer-events-none absolute left-0.5 right-0.5 flex items-center justify-between z-0"
               style={{ bottom: `${detentRatio * 100}%`, transform: 'translateY(50%)' }}
             >
               <span
-                className={`block h-[3px] w-4 rounded-full transition-colors ${
-                  isAtDetent ? 'bg-[#e06a22]' : 'bg-[#1d2229]'
+                className={`block w-4.5 rounded-full transition-all duration-100 ${
+                  isAtDetent
+                    ? 'h-[4px] bg-[#ea6d1f] shadow-[0_0_8px_rgba(234,109,31,0.7)]'
+                    : 'h-[3px] bg-[#1d2229]'
                 }`}
               />
               <span
-                className={`block h-[3px] w-4 rounded-full transition-colors ${
-                  isAtDetent ? 'bg-[#e06a22]' : 'bg-[#1d2229]'
+                className={`block w-4.5 rounded-full transition-all duration-100 ${
+                  isAtDetent
+                    ? 'h-[4px] bg-[#ea6d1f] shadow-[0_0_8px_rgba(234,109,31,0.7)]'
+                    : 'h-[3px] bg-[#1d2229]'
                 }`}
               />
             </div>
@@ -181,10 +223,30 @@ export function FaderSlider({
             onKeyDown={(e) => {
               if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
                 e.preventDefault();
-                onChange(Math.min(max, Number((value + 0.05).toFixed(2))));
+                const stepUp = Math.min(max, Number((value + 0.05).toFixed(2)));
+                if (
+                  detentValue !== undefined &&
+                  !wasAtDetentRef.current &&
+                  value < detentValue &&
+                  stepUp >= detentValue
+                ) {
+                  commitValue(detentValue, true);
+                } else {
+                  commitValue(stepUp, detentValue !== undefined && Math.abs(stepUp - detentValue) < 0.005);
+                }
               } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
                 e.preventDefault();
-                onChange(Math.max(min, Number((value - 0.05).toFixed(2))));
+                const stepDown = Math.max(min, Number((value - 0.05).toFixed(2)));
+                if (
+                  detentValue !== undefined &&
+                  !wasAtDetentRef.current &&
+                  value > detentValue &&
+                  stepDown <= detentValue
+                ) {
+                  commitValue(detentValue, true);
+                } else {
+                  commitValue(stepDown, detentValue !== undefined && Math.abs(stepDown - detentValue) < 0.005);
+                }
               }
             }}
             title={
@@ -197,9 +259,22 @@ export function FaderSlider({
             }`}
           >
             {/* Dark recessed trough extending slightly above/below cap center travel */}
-            <div className="pointer-events-none absolute -inset-y-5 inset-x-0 rounded-[5px] fader-trough flex items-center justify-center py-5">
+            <div className="pointer-events-none absolute -inset-y-5 inset-x-0 rounded-[5px] fader-trough flex items-center justify-center py-5 z-0">
+              {/* Subtle machined detent seat line inside the trough */}
+              {detentRatio !== null && (
+                <div
+                  className="pointer-events-none absolute left-1.5 right-1.5 h-[2px] z-0 transition-colors duration-100"
+                  style={{
+                    bottom: `calc(20px + ${detentRatio * 126}px)`,
+                    transform: 'translateY(50%)',
+                    background: isAtDetent
+                      ? 'rgba(240, 124, 41, 0.8)'
+                      : 'rgba(255, 255, 255, 0.22)',
+                  }}
+                />
+              )}
               {/* Inner black slot */}
-              <div className="relative h-full w-2.5 rounded-full fader-slot overflow-hidden">
+              <div className="relative h-full w-2.5 rounded-full fader-slot overflow-hidden z-[1]">
                 <div
                   className="absolute bottom-0 inset-x-0 rounded-full transition-colors"
                   style={{
@@ -215,17 +290,26 @@ export function FaderSlider({
 
             {/* Wide ribbed metallic fader cap with orange bar centered exactly on ratio */}
             <div
-              className="absolute left-[3px] right-[3px] h-11 rounded-[4px] fader-cap-metallic pointer-events-none flex items-center justify-center"
+              className={`absolute left-[3px] right-[3px] h-11 rounded-[4px] fader-cap-metallic pointer-events-none flex items-center justify-center z-20 transition-shadow duration-100 ${
+                isAtDetent ? 'ring-1 ring-[#ea6d1f]/65' : ''
+              }`}
               style={{
                 bottom: `${ratio * 100}%`,
                 transform: 'translateY(50%)',
               }}
             >
               <span
-                className="block w-full h-[3px] shadow-sm"
+                className="block w-full transition-all duration-100"
                 style={{
-                  background:
-                    isEffectivelyMuted ? '#b83228' : '#e67224',
+                  height: isAtDetent ? '4px' : '3px',
+                  background: isEffectivelyMuted
+                    ? '#b83228'
+                    : isAtDetent
+                      ? '#f27824'
+                      : '#e67224',
+                  boxShadow: isAtDetent
+                    ? '0 0 8px rgba(242, 120, 36, 0.75)'
+                    : '0 1px 2px rgba(0,0,0,0.2)',
                 }}
               />
             </div>

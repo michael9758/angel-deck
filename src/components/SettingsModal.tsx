@@ -50,9 +50,9 @@ const SHORTCUTS = [
   { keys: 'P', desc: 'Pause / Resume' },
   { keys: 'R', desc: 'Start Recording' },
   { keys: 'S / Esc', desc: 'Stop' },
-  { keys: '← / →', desc: 'Rewind / Fast-Forward' },
+  { keys: '← / →', desc: 'Rew / Ffwd (tap for 1× / 2× / 3×)' },
   { keys: 'Home', desc: 'Back to 00:00' },
-  { keys: 'Ctrl + Z', desc: 'Undo Last Take & cue back' },
+  { keys: 'Ctrl + Z', desc: 'Undo take (up to 10 steps)' },
   { keys: 'Ctrl + Y', desc: 'Redo take' },
   { keys: 'M', desc: 'Mute / Unmute speaker' },
   { keys: '↑ / ↓', desc: 'Speaker volume' },
@@ -119,8 +119,8 @@ export function SettingsModal({
             onChange={(val) => onUpdate({ noiseReduction: val })}
           />
           <SettingToggle
-            label="Mechanical Button Clicks"
-            description="Play gentle physical switch sounds for playback and cueing (always silent during recording)."
+            label="Mechanical Button & Tape Sounds"
+            description="Play physical switch clicks, motor whir for rew/ffwd, and the mic fader notch tick (delayed around recording so clicks are never captured)."
             checked={settings.mechanicalClicks}
             onChange={(val) => onUpdate({ mechanicalClicks: val })}
           />

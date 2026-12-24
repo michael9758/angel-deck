@@ -2,114 +2,82 @@ import type { TransportMode } from '../types';
 import { formatTime } from '../audio/format';
 import { WaveformTimeline } from './WaveformTimeline';
 
+const CASSETTE_IMAGE_PATH =
+  '/assets/aistudio/17980942352584786767463125599626_a5473454.jpg';
+
 interface CassetteDeckProps {
   mode: TransportMode;
   isPaused: boolean;
+  shuttleSpeed: 1 | 2 | 3;
   position: number;
   duration: number;
   showWaveform: boolean;
   onToggleWaveform: () => void;
-  peaks: Float32Array;
+  getWindowPeaks: (viewStart: number, viewDuration: number, bins: number) => Float32Array;
+  waveformVersion: number;
   lastTakeStart: number | null;
+  takeMarkers: number[];
+  pageFocusToken: number;
   onSeek: (seconds: number) => void;
 }
 
-function RealisticReelHub({ spinClass, durationCss }: { spinClass: string; durationCss: string }) {
+function SpinningCassetteHub({
+  leftPct,
+  topPct,
+  spinClass,
+  durationCss,
+}: {
+  leftPct: string;
+  topPct: string;
+  spinClass: string;
+  durationCss: string;
+}) {
   return (
-    <div className="relative w-[78px] h-[78px] sm:w-[92px] sm:h-[92px] rounded-full flex items-center justify-center shrink-0">
-      {/* Stationary outer metallic rim & recessed bowl base */}
-      <svg
-        viewBox="0 0 100 100"
-        className="absolute inset-0 w-full h-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]"
-      >
-        <defs>
-          <radialGradient id="hubMetalRing" cx="35%" cy="30%" r="72%">
-            <stop offset="0%" stopColor="#f4f6f9" />
-            <stop offset="45%" stopColor="#adb5c0" />
-            <stop offset="80%" stopColor="#6c7480" />
-            <stop offset="100%" stopColor="#2a2f37" />
-          </radialGradient>
-          <radialGradient id="hubInnerShade" cx="45%" cy="42%" r="55%">
-            <stop offset="60%" stopColor="#14181e" />
-            <stop offset="88%" stopColor="#2c323c" />
-            <stop offset="100%" stopColor="#0e1115" />
-          </radialGradient>
-          <linearGradient id="hubSpecularSweep" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
-            <stop offset="42%" stopColor="rgba(255,255,255,0.03)" />
-            <stop offset="68%" stopColor="rgba(0,0,0,0.08)" />
-            <stop offset="100%" stopColor="rgba(0,0,0,0.42)" />
-          </linearGradient>
-        </defs>
-
-        {/* Stationary brushed outer rim */}
-        <circle cx="50" cy="50" r="46" fill="url(#hubMetalRing)" stroke="#1a1f26" strokeWidth="1.5" />
-        <circle cx="50" cy="50" r="39" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-        <circle cx="50" cy="50" r="33" fill="url(#hubInnerShade)" />
-
-        {/* Subtle circular flange ribs */}
-        <circle cx="50" cy="50" r="29" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="1" />
-        <circle cx="50" cy="50" r="24" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
-      </svg>
-
-      {/* ONLY the inner mechanical drive teeth & subtle hub fins rotate */}
+    <div
+      className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-[11.2%] aspect-square rounded-full flex items-center justify-center"
+      style={{ left: leftPct, top: topPct }}
+    >
+      {/* Rotating white 6-tooth reel hub seated directly inside the real cassette shell cutout */}
       <div
-        className={`relative w-full h-full flex items-center justify-center ${spinClass}`}
+        className={`w-full h-full flex items-center justify-center rounded-full ${spinClass}`}
         style={{ '--reel-duration': durationCss } as React.CSSProperties}
       >
-        <svg viewBox="0 0 100 100" className="w-full h-full">
+        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]">
+          {/* Outer dark rim shadow matching the recessed tape cavity */}
+          <circle cx="50" cy="50" r="49" fill="#23262c" />
+          {/* White molded plastic hub ring */}
+          <circle cx="50" cy="50" r="45" fill="#e6e8ec" stroke="#8f959f" strokeWidth="1.5" />
+          {/* Recessed dark deck spindle well */}
+          <circle cx="50" cy="50" r="34" fill="#181b20" />
+          {/* 6 classic white drive teeth */}
           {[0, 60, 120, 180, 240, 300].map((deg) => (
-            <g key={deg} transform={`rotate(${deg} 50 50)`}>
-              {/* Outer chamfered drive tooth */}
-              <rect
-                x="46.5"
-                y="18"
-                width="7"
-                height="11"
-                rx="1.2"
-                fill="#d9dfe8"
-                stroke="#2c323c"
-                strokeWidth="0.7"
-              />
-              {/* Subtle recessed spoke rib */}
-              <rect
-                x="48.5"
-                y="29"
-                width="3"
-                height="7"
-                rx="0.6"
-                fill="rgba(210,218,228,0.22)"
-              />
-            </g>
+            <rect
+              key={deg}
+              x="44"
+              y="15"
+              width="12"
+              height="16"
+              rx="2"
+              fill="#f1f3f6"
+              stroke="#686e78"
+              strokeWidth="1"
+              transform={`rotate(${deg} 50 50)`}
+            />
           ))}
+          {/* Brushed steel center drive spindle cap */}
+          <circle cx="50" cy="50" r="14" fill="#3a404a" stroke="#7d8591" strokeWidth="2" />
+          <circle cx="50" cy="50" r="7" fill="#0d0f13" />
         </svg>
       </div>
 
-      {/* Stationary fixed lighting sheen & deep center spindle hole on top */}
-      <svg
-        viewBox="0 0 100 100"
-        className="pointer-events-none absolute inset-0 w-full h-full"
-      >
-        <defs>
-          <linearGradient id="hubSpecularSweep" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
-            <stop offset="42%" stopColor="rgba(255,255,255,0.03)" />
-            <stop offset="68%" stopColor="rgba(0,0,0,0.08)" />
-            <stop offset="100%" stopColor="rgba(0,0,0,0.42)" />
-          </linearGradient>
-        </defs>
-        <circle cx="50" cy="50" r="33" fill="url(#hubSpecularSweep)" />
-        <circle cx="50" cy="50" r="14" fill="#0d1014" stroke="#4c5563" strokeWidth="1.5" />
-        <circle cx="50" cy="50" r="8" fill="#050608" />
-        {/* Subtle stationary rim catch-light at top-left */}
-        <path
-          d="M 21 39 A 32 32 0 0 1 61 19"
-          fill="none"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-        />
-      </svg>
+      {/* Stationary subtle specular catch-light over the spinning hub */}
+      <div
+        className="absolute inset-0 rounded-full pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(255,255,255,0.22) 0%, transparent 45%, rgba(0,0,0,0.32) 100%)',
+        }}
+      />
     </div>
   );
 }
@@ -117,12 +85,16 @@ function RealisticReelHub({ spinClass, durationCss }: { spinClass: string; durat
 export function CassetteDeck({
   mode,
   isPaused,
+  shuttleSpeed,
   position,
   duration,
   showWaveform,
   onToggleWaveform,
-  peaks,
+  getWindowPeaks,
+  waveformVersion,
   lastTakeStart,
+  takeMarkers,
+  pageFocusToken,
   onSeek,
 }: CassetteDeckProps) {
   const isMoving =
@@ -138,110 +110,162 @@ export function CassetteDeck({
       : 'reel-spin';
 
   const durationCss =
-    mode === 'rewinding' || mode === 'fastForwarding' ? '0.45s' : '3.2s';
+    mode === 'rewinding' || mode === 'fastForwarding'
+      ? shuttleSpeed === 1
+        ? '1.3s'
+        : shuttleSpeed === 2
+          ? '0.65s'
+          : '0.43s'
+      : '3.2s';
 
-  // Shift visible dark wound magnetic tape pancake smoothly between spools
+  // Shift visible wound magnetic tape packs smoothly between left and right spools inside the center window
   const progress = duration > 0 ? Math.max(0, Math.min(1, position / duration)) : 0;
-  const leftTapeSize = 132 - progress * 34;
-  const rightTapeSize = 98 + progress * 34;
+  const leftPackSize = 185 - progress * 72; // % of window height
+  const rightPackSize = 113 + progress * 72;
 
   return (
-    <div className="cassette-door rounded-xl p-5 sm:p-7 flex flex-col justify-between gap-5 relative overflow-hidden">
-      {/* Iconic smoked glass viewing slot — displays either spinning cassette reels OR live waveform */}
-      <div
-        className={`relative cassette-window rounded-[6px] h-[168px] sm:h-[188px] flex items-center justify-between overflow-hidden select-none ${
-          showWaveform ? 'px-0' : 'px-4 sm:px-8'
-        }`}
-      >
-        {showWaveform ? (
-          <div className="relative z-10 w-full h-full">
-            <WaveformTimeline
-              peaks={peaks}
-              position={position}
-              duration={duration}
-              lastTakeStart={lastTakeStart}
-              isRecording={mode === 'recording'}
-              onSeek={onSeek}
+    <div className="cassette-door rounded-xl p-3.5 sm:p-6 flex flex-col justify-between gap-4 relative overflow-hidden">
+      {/* Smoked glass cassette viewing bay — exact mockup proportions locked at all viewport widths */}
+      <div className="relative shrink-0 cassette-window bg-[#0b0d10] rounded-[6px] w-full aspect-[462/198] overflow-hidden select-none">
+        {/* Keep cassette layer permanently mounted & decoded so switching from waveform is instantaneous */}
+        <div
+          aria-hidden={showWaveform}
+          className={`absolute inset-0 overflow-hidden ${
+            showWaveform ? 'opacity-0 invisible pointer-events-none' : 'opacity-100 visible'
+          }`}
+        >
+          <div
+            className="absolute left-1/2 top-1/2 aspect-[474/308] overflow-hidden"
+            style={{
+              width: '103.5%',
+              maxWidth: 'none',
+              transform: 'translate(-50%, -42.86%) translateZ(0)',
+            }}
+          >
+            {/* Authentic black TDK SA 90 cassette tape body cropped tightly like the front-loader mockup */}
+            <img
+              src={CASSETTE_IMAGE_PATH}
+              alt="Cassette tape"
+              draggable={false}
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+              className="block w-full h-full max-w-none object-cover select-none pointer-events-none brightness-[0.95] contrast-[1.04]"
             />
-          </div>
-        ) : (
-          <>
-            {/* Left warm amber tape duration stencil (mirrors '46' in render) */}
-            <span
-              className="hidden sm:block text-xl font-serif italic font-medium tracking-wider select-none z-10"
-              style={{ color: 'rgba(202, 168, 98, 0.42)' }}
-              aria-hidden="true"
+
+            {/* Live center tape window cavity with shifting wound magnetic tape packs */}
+            <div
+              className="pointer-events-none absolute overflow-hidden rounded-[2px]"
+              style={{
+                left: '39.24%',
+                top: '33.12%',
+                width: '22.15%',
+                height: '25.32%',
+                background:
+                  'linear-gradient(180deg, #101318 0%, #1c2026 48%, #0e1014 100%)',
+                boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.9)',
+              }}
             >
-              60
-            </span>
-
-            {/* Center spool bay with wound brown magnetic tape behind hubs */}
-            <div className="relative flex-1 flex items-center justify-center gap-6 sm:gap-12 h-full overflow-hidden">
-              {/* Left reel & wound tape pancake */}
-              <div className="relative flex items-center justify-center">
-                <div
-                  className="absolute rounded-full transition-all duration-150 pointer-events-none"
-                  style={{
-                    width: `${leftTapeSize}px`,
-                    height: `${leftTapeSize}px`,
-                    background:
-                      'repeating-radial-gradient(circle, #3c291b 0px, #3c291b 2px, #281a10 2px, #281a10 4px)',
-                    boxShadow: 'inset 0 0 18px rgba(0,0,0,0.85)',
-                  }}
-                />
-                <RealisticReelHub spinClass={spinClass} durationCss={durationCss} />
-              </div>
-
-              {/* Minimal gold center bridge dots (mirrors render) */}
-              <div className="hidden md:flex items-center gap-2 z-10 opacity-75" aria-hidden="true">
-                {[0, 1, 2, 3, 4].map((dot) => (
+              {/* Left wound magnetic tape spool visible through the clear window */}
+              <div
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full transition-all duration-150"
+                style={{
+                  left: '-44%',
+                  height: `${leftPackSize}%`,
+                  aspectRatio: '1 / 1',
+                  background:
+                    'repeating-radial-gradient(circle, #3e2b1d 0px, #3e2b1d 2px, #25180f 2px, #25180f 4px)',
+                  boxShadow: 'inset 0 0 12px rgba(0,0,0,0.85), 0 0 6px rgba(0,0,0,0.75)',
+                }}
+              />
+              {/* Right wound magnetic tape spool visible through the clear window */}
+              <div
+                className="absolute top-1/2 -translate-y-1/2 translate-x-1/2 rounded-full transition-all duration-150"
+                style={{
+                  right: '-44%',
+                  height: `${rightPackSize}%`,
+                  aspectRatio: '1 / 1',
+                  background:
+                    'repeating-radial-gradient(circle, #3e2b1d 0px, #3e2b1d 2px, #25180f 2px, #25180f 4px)',
+                  boxShadow: 'inset 0 0 12px rgba(0,0,0,0.85), 0 0 6px rgba(0,0,0,0.75)',
+                }}
+              />
+              {/* Iconic 5 vertical gauge lines etched into the clear window */}
+              <div className="absolute inset-x-[18%] top-[24%] bottom-[24%] flex items-center justify-between opacity-55">
+                {[0, 1, 2, 3, 4].map((idx) => (
                   <span
-                    key={dot}
-                    className={`rounded-full ${
-                      dot === 2 ? 'w-1.5 h-1.5 bg-[#d6b267]' : 'w-1 h-1 bg-[#b89752]'
+                    key={idx}
+                    className={`block w-[1.5px] bg-[#e2e7ee] ${
+                      idx === 2 ? 'h-full' : 'h-[78%]'
                     }`}
                   />
                 ))}
               </div>
-
-              {/* Right reel & wound tape pancake */}
-              <div className="relative flex items-center justify-center">
-                <div
-                  className="absolute rounded-full transition-all duration-150 pointer-events-none"
-                  style={{
-                    width: `${rightTapeSize}px`,
-                    height: `${rightTapeSize}px`,
-                    background:
-                      'repeating-radial-gradient(circle, #3c291b 0px, #3c291b 2px, #281a10 2px, #281a10 4px)',
-                    boxShadow: 'inset 0 0 18px rgba(0,0,0,0.85)',
-                  }}
-                />
-                <RealisticReelHub spinClass={spinClass} durationCss={durationCss} />
-              </div>
+              {/* Clear window inner glass sheen */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(125deg, rgba(255,255,255,0.16) 0%, transparent 48%, rgba(255,255,255,0.06) 100%)',
+                }}
+              />
             </div>
 
-            {/* Right warm amber side stencil (mirrors 'A' in render) */}
-            <span
-              className="hidden sm:block text-2xl font-serif italic font-medium select-none z-10"
-              style={{ color: 'rgba(202, 168, 98, 0.5)' }}
-              aria-hidden="true"
-            >
-              A
-            </span>
-          </>
+            {/* Live spinning 6-tooth drive hubs aligned exactly to the cassette holes */}
+            <SpinningCassetteHub
+              leftPct="29.32%"
+              topPct="46.43%"
+              spinClass={showWaveform ? '' : spinClass}
+              durationCss={durationCss}
+            />
+            <SpinningCassetteHub
+              leftPct="70.46%"
+              topPct="46.43%"
+              spinClass={showWaveform ? '' : spinClass}
+              durationCss={durationCss}
+            />
+          </div>
+
+          {/* Subtle recessed cavity shadow around the cassette edges */}
+          <div
+            className="pointer-events-none absolute inset-0 z-10 rounded-[6px]"
+            style={{
+              boxShadow:
+                'inset 12px 0 18px rgba(0,0,0,0.68), inset -12px 0 18px rgba(0,0,0,0.68), inset 0 6px 12px rgba(0,0,0,0.5), inset 0 -6px 12px rgba(0,0,0,0.55)',
+            }}
+          />
+        </div>
+
+        {/* Mount waveform viewer on demand so its canvas loop consumes zero CPU while viewing the cassette */}
+        {showWaveform && (
+          <div className="relative z-10 w-full h-full">
+            <WaveformTimeline
+              getWindowPeaks={getWindowPeaks}
+              waveformVersion={waveformVersion}
+              mode={mode}
+              isPaused={isPaused}
+              position={position}
+              duration={duration}
+              lastTakeStart={lastTakeStart}
+              takeMarkers={takeMarkers}
+              isRecording={mode === 'recording'}
+              pageFocusToken={pageFocusToken}
+              onSeek={onSeek}
+            />
+          </div>
         )}
 
-        {/* Realistic diagonal smoked-glass glare reflection */}
+        {/* Realistic diagonal smoked-glass door glare reflection */}
         <div
           className="pointer-events-none absolute inset-0 z-20"
           style={{
             background:
-              'linear-gradient(122deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.05) 24%, transparent 25%, transparent 62%, rgba(255,255,255,0.03) 100%)',
+              'linear-gradient(122deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.04) 24%, transparent 25%, transparent 62%, rgba(255,255,255,0.025) 100%)',
           }}
         />
       </div>
 
-      {/* Bottom row: waveform toggle on left, compact drum tape counter flush right with the cassette window */}
+      {/* Bottom row: Show Waveform toggle styled identically to MIC VOL + compact drum counter */}
       <div className="flex items-center justify-between gap-4">
         <button
           type="button"
@@ -261,8 +285,8 @@ export function CassetteDeck({
               }`}
             />
           </span>
-          <span className="text-xs font-semibold tracking-[0.06em] uppercase text-[#28303b] group-hover:text-[#11151a] transition-colors">
-            {showWaveform ? 'Hide Audio Waveform' : 'Show Audio Waveform'}
+          <span className="text-xs font-semibold tracking-[0.12em] uppercase text-[#1e232a] whitespace-nowrap leading-5 group-hover:text-[#0f1318] transition-colors">
+            {showWaveform ? 'Hide Waveform' : 'Show Waveform'}
           </span>
         </button>
 

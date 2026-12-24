@@ -27,15 +27,30 @@ export const DEFAULT_SETTINGS: AudioSettings = {
   mechanicalClicks: true,
 };
 
-export interface UndoEntry {
-  previousSamples: Float32Array;
-  takeStartPosition: number;
-  takeEndPosition: number;
+export const MAX_UNDO_STEPS = 10;
+
+export interface SliceUndoEntry {
+  startSample: number;
+  patchSamples: Float32Array; // Audio slice to restore when applying this entry
+  replacedLength: number; // Number of samples at startSample to remove when applying this entry
+  prevPosition: number;
+  nextPosition: number;
+  prevMarkers: number[];
+  nextMarkers: number[];
+  prevLastTakeStart: number | null;
+  nextLastTakeStart: number | null;
 }
 
-export interface RedoEntry {
-  nextSamples: Float32Array;
-  endPosition: number;
+export interface SerializedSliceUndoEntry {
+  startSample: number;
+  patchBuffer: ArrayBuffer;
+  replacedLength: number;
+  prevPosition: number;
+  nextPosition: number;
+  prevMarkers: number[];
+  nextMarkers: number[];
+  prevLastTakeStart: number | null;
+  nextLastTakeStart: number | null;
 }
 
 export interface SavedTapeRecord {
@@ -45,15 +60,9 @@ export interface SavedTapeRecord {
   pcmBuffer: ArrayBuffer; // Float32Array underlying bytes
   position: number;
   lastTakeStart: number | null;
-  undoEntry: {
-    previousBuffer: ArrayBuffer;
-    takeStartPosition: number;
-    takeEndPosition: number;
-  } | null;
-  redoEntry: {
-    nextBuffer: ArrayBuffer;
-    endPosition: number;
-  } | null;
+  takeMarkers?: number[];
+  undoStack?: SerializedSliceUndoEntry[];
+  redoStack?: SerializedSliceUndoEntry[];
   settings: AudioSettings;
   updatedAt: number;
 }
@@ -61,6 +70,7 @@ export interface SavedTapeRecord {
 export interface TapeEngineState {
   mode: TransportMode;
   isPaused: boolean;
+  shuttleSpeed: 1 | 2 | 3;
   isMicLive: boolean;
   micPermission: 'prompt' | 'granted' | 'denied';
   position: number;
@@ -68,10 +78,15 @@ export interface TapeEngineState {
   sampleRate: number;
   hasAudio: boolean;
   lastTakeStart: number | null;
+  takeMarkers: number[];
   canUndo: boolean;
   canRedo: boolean;
+  undoCount: number;
+  redoCount: number;
   undoTargetPosition: number | null;
-  waveformPeaks: Float32Array;
+  undoTargetTakeNumber: number | null;
+  undoableTakeNumbers: number[];
+  waveformVersion: number;
   error: string | null;
 }
 
@@ -90,5 +105,6 @@ export interface TapeProjectMeta {
   samples: number;
   position: number;
   lastTakeStart: number | null;
+  takeMarkers?: number[];
   savedAt: string;
 }

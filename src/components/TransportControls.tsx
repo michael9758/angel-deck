@@ -10,6 +10,7 @@ import type { TransportMode } from '../types';
 interface TransportControlsProps {
   mode: TransportMode;
   isPaused: boolean;
+  shuttleSpeed: 1 | 2 | 3;
   hasAudio: boolean;
   position: number;
   duration: number;
@@ -24,6 +25,7 @@ interface TransportControlsProps {
 export function TransportControls({
   mode,
   isPaused,
+  shuttleSpeed,
   hasAudio,
   position,
   duration,
@@ -71,9 +73,10 @@ export function TransportControls({
       label: 'REW',
       hint: '← Left',
       active: isRewActive,
+      speedLabel: isRewActive ? `${shuttleSpeed}×` : null,
       disabled: position <= 0 && !isRewActive,
       onClick: onRewind,
-      title: 'Rewind continuously (Left Arrow)',
+      title: 'Rewind (Left Arrow) — tap repeatedly for 1×, 2×, 3× speed',
       isRec: false,
       icon: <Rewind className="w-5 h-5 stroke-[1.9]" />,
     },
@@ -82,9 +85,10 @@ export function TransportControls({
       label: 'FFWD',
       hint: 'Right →',
       active: isFwdActive,
+      speedLabel: isFwdActive ? `${shuttleSpeed}×` : null,
       disabled: position >= duration && !isFwdActive,
       onClick: onFastForward,
-      title: 'Fast-forward continuously (Right Arrow)',
+      title: 'Fast-forward (Right Arrow) — tap repeatedly for 1×, 2×, 3× speed',
       isRec: false,
       icon: <FastForward className="w-5 h-5 stroke-[1.9]" />,
     },
@@ -116,11 +120,11 @@ export function TransportControls({
     <div className="flex flex-col gap-2">
         <div className="px-2 grid grid-cols-6 gap-[3px] items-center text-center">
           {keys.map((key) => (
-            <div key={`lbl-${key.id}`} className="flex items-center justify-center gap-1.5">
+            <div key={`lbl-${key.id}`} className="flex items-center justify-center gap-1 sm:gap-1.5 min-w-0">
               {key.isRec && (
-                <div className="jewel-bezel w-4 h-4 rounded-full flex items-center justify-center shrink-0">
+                <div className="jewel-bezel w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full flex items-center justify-center shrink-0">
                   <span
-                    className={`w-2.5 h-2.5 rounded-full transition-all duration-150 ${
+                    className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full transition-all duration-150 ${
                       isRecActive ? 'rec-lamp-on' : 'rec-lamp-off'
                     }`}
                     aria-hidden="true"
@@ -128,7 +132,7 @@ export function TransportControls({
                 </div>
               )}
               <span
-                className={`text-[11px] font-semibold tracking-[0.08em] uppercase whitespace-nowrap ${
+                className={`text-[10.5px] sm:text-[11px] font-semibold tracking-[0.06em] sm:tracking-[0.08em] uppercase whitespace-nowrap ${
                   key.isRec
                     ? isRecActive
                       ? 'text-[#b5271d]'
@@ -136,7 +140,14 @@ export function TransportControls({
                     : 'text-[#28303b]'
                 }`}
               >
-                {key.label}
+                {key.isRec ? (
+                  <>
+                    <span className="sm:hidden">REC</span>
+                    <span className="hidden sm:inline">RECORD</span>
+                  </>
+                ) : (
+                  key.label
+                )}
               </span>
             </div>
           ))}
@@ -158,8 +169,15 @@ export function TransportControls({
                   key.isRec ? 'piano-key piano-key-rec' : 'piano-key'
                 } ${key.active ? 'is-pressed' : ''}`}
               >
-                <div className="flex items-center justify-center h-7 drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
-                  {key.icon}
+                <div className="flex flex-col items-center justify-center gap-1 drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
+                  <div className="flex items-center justify-center h-7">
+                    {key.icon}
+                  </div>
+                  {'speedLabel' in key && key.speedLabel && (
+                    <span className="text-[10px] font-mono font-bold leading-none px-1.5 py-0.5 rounded bg-[#1d2229] text-[#ffcf7a] tracking-tight">
+                      {key.speedLabel}
+                    </span>
+                  )}
                 </div>
               </button>
             ))}
@@ -168,8 +186,8 @@ export function TransportControls({
           {/* Shortcut keycaps share the exact same grid-cols-6 gap-[3px] columns */}
           <div className="grid grid-cols-6 gap-[3px] pt-2.5 text-center">
             {keys.map((key) => (
-              <div key={`hint-${key.id}`} className="flex justify-center">
-                <kbd className="text-[11px] font-mono font-semibold leading-none px-1.5 py-0.5 rounded bg-black/45 border border-white/20 text-[#f1f5f9] whitespace-nowrap">
+              <div key={`hint-${key.id}`} className="flex justify-center min-w-0">
+                <kbd className="text-[10px] sm:text-[11px] font-mono font-semibold leading-none px-1 sm:px-1.5 py-0.5 rounded bg-black/45 border border-white/20 text-[#f1f5f9] whitespace-nowrap">
                   {key.hint}
                 </kbd>
               </div>

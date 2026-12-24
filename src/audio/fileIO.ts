@@ -82,16 +82,18 @@ export function saveTapeProjectFile(params: {
   samples: Float32Array;
   position: number;
   lastTakeStart: number | null;
+  takeMarkers: number[];
 }): void {
   const meta: TapeProjectMeta = {
     filetypeVersion: 1,
-    format: 'silver-deck-tape',
+    format: 'Angel-deck-tape',
     title: params.title.slice(0, 120) || 'Untitled Recording',
     sampleRate: params.sampleRate,
     bitDepth: 16,
     samples: params.samples.length,
     position: params.position,
     lastTakeStart: params.lastTakeStart,
+    takeMarkers: [...params.takeMarkers],
     savedAt: new Date().toISOString(),
   };
 
@@ -112,6 +114,7 @@ export interface ParsedTapeProject {
   samples: Float32Array;
   position: number;
   lastTakeStart: number | null;
+  takeMarkers: number[];
 }
 
 export async function loadTapeProjectFile(file: File): Promise<ParsedTapeProject> {
@@ -123,7 +126,7 @@ export async function loadTapeProjectFile(file: File): Promise<ParsedTapeProject
   const headerView = new DataView(buffer, 0, 4);
   const metaLen = headerView.getUint32(0, true);
   if (metaLen <= 0 || 4 + metaLen > buffer.byteLength) {
-    throw new Error('This file is not a valid Silver Deck (.tape) project.');
+    throw new Error('This file is not a valid Angel Deck (.tape) project.');
   }
 
   const decoder = new TextDecoder();
@@ -135,7 +138,8 @@ export async function loadTapeProjectFile(file: File): Promise<ParsedTapeProject
     throw new Error('Could not read project metadata from this file.');
   }
 
-  if (meta.format !== 'silver-deck-tape' || meta.filetypeVersion !== 1) {
+  const rawFormat = meta.format as string;
+  if ((rawFormat !== 'Angel-deck-tape' && rawFormat !== 'silver-deck-tape') || meta.filetypeVersion !== 1) {
     throw new Error('Unsupported project format. Please choose a .tape project file.');
   }
 
@@ -149,11 +153,18 @@ export async function loadTapeProjectFile(file: File): Promise<ParsedTapeProject
   const sampleRate =
     Number.isFinite(meta.sampleRate) && meta.sampleRate >= 8000 ? meta.sampleRate : 48000;
 
+  const markers = Array.isArray(meta.takeMarkers)
+    ? meta.takeMarkers.filter((m) => Number.isFinite(m) && m >= 0)
+    : Number.isFinite(meta.lastTakeStart ?? NaN)
+      ? [meta.lastTakeStart as number]
+      : [];
+
   return {
     title: meta.title || file.name.replace(/\.tape$/i, '') || 'Untitled Recording',
     sampleRate,
     samples,
     position: Number.isFinite(meta.position) ? meta.position : 0,
     lastTakeStart: Number.isFinite(meta.lastTakeStart ?? NaN) ? meta.lastTakeStart : null,
+    takeMarkers: markers,
   };
 }

@@ -1,14 +1,13 @@
 import type {
   AudioSettings,
   MeterReading,
-  RedoEntry,
+  SliceUndoEntry,
   TapeEngineState,
   TransportMode,
-  UndoEntry,
 } from '../types';
-import { DEFAULT_SETTINGS } from '../types';
-import { computeWaveformPeaks } from './format';
+import { DEFAULT_SETTINGS, MAX_UNDO_STEPS } from '../types';
 import { playMechanicalClick, type ClickSound } from './clickFx';
+import { ShuttleSoundPlayer } from './shuttleFx';
 
 const WORKLET_CODE = `
 class SingleTrackCaptureProcessor extends AudioWorkletProcessor {
@@ -57,7 +56,11 @@ class SingleTrackCaptureProcessor extends AudioWorkletProcessor {
 registerProcessor('single-track-capture', SingleTrackCaptureProcessor);
 `;
 
-const SHUTTLE_SPEED = 8; // Matches original deck continuous Rew / Fwd speed
+const BASE_SHUTTLE_SPEED = 2.8; // 30% slower than previous 4x default (2.8x / 5.6x / 8.4x)
+const RECORD_START_CLICK_DELAY_MS = 450; // Clears click, output buffer, room ring, & mic buffer before capture begins
+const RECORD_STOP_CLICK_DELAY_MS = 85; // Lets in-flight audio buffers flush before stop click plays
+
+const TAKE_MARKER_DEDUPE_SEC = 0.15;
 
 function applySoftLimitSample(x: number): number {
   const threshold = 0.85;
@@ -66,6 +69,41 @@ function applySoftLimitSample(x: number): number {
   const head = 1 - threshold;
   const limited = threshold + head * 0.93 * Math.tanh((abs - threshold) / head);
   return x < 0 ? -limited : limited;
+}
+
+/**
+ * Losslessly replaces [startSample .. startSample + removeLength) in `current`
+ * with `insertSamples`, returning both the updated buffer and the exact removed slice.
+ */
+function applySlicePatch(
+  current: Float32Array,
+  startSample: number,
+  removeLength: number,
+  insertSamples: Float32Array
+): { next: Float32Array; removed: Float32Array } {
+  const start = Math.max(0, Math.min(startSample, current.length));
+  const remEnd = Math.max(start, Math.min(start + removeLength, current.length));
+  const removed = current.slice(start, remEnd);
+  const tailLen = current.length - remEnd;
+  const next = new Float32Array(start + insertSamples.length + tailLen);
+  if (start > 0) {
+    next.set(current.subarray(0, start), 0);
+  }
+  if (insertSamples.length > 0) {
+    next.set(insertSamples, start);
+  }
+  if (tailLen > 0) {
+    next.set(current.subarray(remEnd), start + insertSamples.length);
+  }
+  return { next, removed };
+}
+
+function addSortedMarker(markers: number[], timeSec: number): number[] {
+  const t = Math.max(0, Number(timeSec.toFixed(3)));
+  if (markers.some((m) => Math.abs(m - t) <= TAKE_MARKER_DEDUPE_SEC)) {
+    return [...markers];
+  }
+  return [...markers, t].sort((a, b) => a - b);
 }
 
 export type EngineChangeListener = (state: TapeEngineState, reason?: string) => void;
@@ -77,18 +115,20 @@ export class TapeEngine {
   // Recorded audio storage (mono PCM at native sample rate)
   private pcmSamples: Float32Array = new Float32Array(0);
   private sampleRate = 48000;
-  private waveformPeaks: Float32Array = new Float32Array(360);
+  private waveformVersion = 0;
 
   // Transport state
   private mode: TransportMode = 'stopped';
   private isPaused = false;
+  private shuttleSpeed: 1 | 2 | 3 = 1;
   private position = 0;
   private lastTakeStart: number | null = null;
+  private takeMarkers: number[] = [];
   private error: string | null = null;
 
-  // Undo / Redo (single-step forgiving snapshot)
-  private undoEntry: UndoEntry | null = null;
-  private redoEntry: RedoEntry | null = null;
+  // Rolling slice-based Undo / Redo (up to MAX_UNDO_STEPS = 10)
+  private undoStack: SliceUndoEntry[] = [];
+  private redoStack: SliceUndoEntry[] = [];
 
   // Mic graph (NEVER connected to destination -> always silent monitoring, zero compressor hiss)
   private micStream: MediaStream | null = null;
@@ -109,12 +149,11 @@ export class TapeEngine {
   private playStartedAtCtxTime = 0;
   private playStartedAtPos = 0;
 
-  // Live capture accumulator
+  // Live capture accumulator (no full-tape clone needed while recording)
   private recordingChunks: Float32Array[] = [];
   private recordingTotalSamples = 0;
   private activeTakeStartPos = 0;
   private activeTakeStartSamples = 0;
-  private activeTakeBaselineSamples: Float32Array | null = null;
   private liveTakeBuckets: number[] = [];
   private currentBucketPeak = 0;
   private currentBucketSamples = 0;
@@ -123,7 +162,12 @@ export class TapeEngine {
   // Timers & scratch buffers
   private shuttleTimer: ReturnType<typeof setInterval> | null = null;
   private positionTimer: ReturnType<typeof setInterval> | null = null;
+  private recordArmTimer: ReturnType<typeof setTimeout> | null = null;
+  private postRecordClickTimer: ReturnType<typeof setTimeout> | null = null;
+  private postRecordShuttleTimer: ReturnType<typeof setTimeout> | null = null;
+  private captureAccepting = false;
   private meterBuffer = new Float32Array(1024);
+  private shuttleSound = new ShuttleSoundPlayer();
 
   private listeners = new Set<EngineChangeListener>();
 
@@ -142,9 +186,28 @@ export class TapeEngine {
 
   getState(): TapeEngineState {
     const duration = this.getDuration();
+    const topUndo = this.undoStack.length > 0 ? this.undoStack[this.undoStack.length - 1] : null;
+    const findTakeNumber = (entry: SliceUndoEntry): number | null => {
+      if (entry.nextLastTakeStart === null) return null;
+      const targetTime = entry.nextLastTakeStart;
+      // Prefer exact lookup against current takeMarkers so numbers match UI reliably
+      const liveIdx = this.takeMarkers.findIndex((m) => Math.abs(m - targetTime) <= 0.16);
+      if (liveIdx >= 0) return liveIdx + 1;
+      const entryIdx = entry.nextMarkers.findIndex((m) => Math.abs(m - targetTime) <= 0.16);
+      return entryIdx >= 0 ? entryIdx + 1 : null;
+    };
+    const undoTargetTakeNumber = topUndo ? findTakeNumber(topUndo) : null;
+    const undoableTakeNumbers: number[] = [];
+    for (const entry of this.undoStack) {
+      const n = findTakeNumber(entry);
+      if (n !== null && !undoableTakeNumbers.includes(n)) {
+        undoableTakeNumbers.push(n);
+      }
+    }
     return {
       mode: this.mode,
       isPaused: this.isPaused,
+      shuttleSpeed: this.shuttleSpeed,
       isMicLive: Boolean(this.micStream && this.micStream.active),
       micPermission: this.micPermission,
       position: Math.max(0, Math.min(this.position, duration)),
@@ -152,10 +215,15 @@ export class TapeEngine {
       sampleRate: this.sampleRate,
       hasAudio: this.pcmSamples.length > 0 || (this.mode === 'recording' && this.recordingTotalSamples > 0),
       lastTakeStart: this.mode === 'recording' ? this.activeTakeStartPos : this.lastTakeStart,
-      canUndo: this.undoEntry !== null,
-      canRedo: this.redoEntry !== null,
-      undoTargetPosition: this.undoEntry ? this.undoEntry.takeStartPosition : null,
-      waveformPeaks: this.waveformPeaks,
+      takeMarkers: this.takeMarkers,
+      canUndo: this.undoStack.length > 0,
+      canRedo: this.redoStack.length > 0,
+      undoCount: this.undoStack.length,
+      redoCount: this.redoStack.length,
+      undoTargetPosition: topUndo ? topUndo.prevPosition : null,
+      undoTargetTakeNumber,
+      undoableTakeNumbers,
+      waveformVersion: this.waveformVersion,
       error: this.error,
     };
   }
@@ -175,16 +243,18 @@ export class TapeEngine {
     sampleRate: number;
     position: number;
     lastTakeStart: number | null;
-    undoEntry: UndoEntry | null;
-    redoEntry: RedoEntry | null;
+    takeMarkers: number[];
+    undoStack: SliceUndoEntry[];
+    redoStack: SliceUndoEntry[];
   } {
     return {
       samples: this.pcmSamples,
       sampleRate: this.sampleRate,
       position: this.position,
       lastTakeStart: this.lastTakeStart,
-      undoEntry: this.undoEntry,
-      redoEntry: this.redoEntry,
+      takeMarkers: this.takeMarkers,
+      undoStack: this.undoStack,
+      redoStack: this.redoStack,
     };
   }
 
@@ -212,13 +282,63 @@ export class TapeEngine {
     return this.ctx;
   }
 
-  private triggerClick(sound: ClickSound): void {
-    if (!this.settings.mechanicalClicks) return;
-    // Never emit click sounds through the speakers while recording is active or starting
-    if (this.mode === 'recording' || sound === 'record') return;
+  private triggerClick(sound: ClickSound, onStarted?: () => void): void {
+    if (!this.settings.mechanicalClicks) {
+      onStarted?.();
+      return;
+    }
     try {
       const ctx = this.ensureContext();
-      playMechanicalClick(ctx, sound);
+      playMechanicalClick(ctx, sound, onStarted);
+    } catch {
+      // Ignore if audio context is unavailable
+      onStarted?.();
+    }
+  }
+
+  triggerDetentClick(): void {
+    if (!this.settings.mechanicalClicks) return;
+    // Stay silent if actively recording so notch ticks never bleed into the mic
+    if (this.mode === 'recording') return;
+    try {
+      const ctx = this.ensureContext();
+      playMechanicalClick(ctx, 'detent');
+    } catch {
+      // Ignore if audio context is unavailable
+    }
+  }
+
+  private clearPostRecordClickTimer(): void {
+    if (this.postRecordClickTimer) {
+      clearTimeout(this.postRecordClickTimer);
+      this.postRecordClickTimer = null;
+    }
+    if (this.postRecordShuttleTimer) {
+      clearTimeout(this.postRecordShuttleTimer);
+      this.postRecordShuttleTimer = null;
+    }
+  }
+
+  private schedulePostRecordClick(sound: ClickSound): void {
+    if (!this.settings.mechanicalClicks) return;
+    if (this.postRecordClickTimer) {
+      clearTimeout(this.postRecordClickTimer);
+    }
+    this.postRecordClickTimer = setTimeout(() => {
+      this.postRecordClickTimer = null;
+      this.triggerClick(sound);
+    }, RECORD_STOP_CLICK_DELAY_MS);
+  }
+
+  private startShuttleSound(direction: 'rew' | 'ffwd', multiplier: 1 | 2 | 3): void {
+    try {
+      const ctx = this.ensureContext();
+      this.shuttleSound.start({
+        ctx,
+        direction,
+        multiplier,
+        enableMechanismSound: this.settings.mechanicalClicks,
+      });
     } catch {
       // Ignore if audio context is unavailable
     }
@@ -257,9 +377,16 @@ export class TapeEngine {
 
   async applySettings(next: AudioSettings): Promise<void> {
     const prevNoise = this.settings.noiseReduction;
+    const prevClicks = this.settings.mechanicalClicks;
     this.settings = { ...next };
     this.applySpeakerGain();
     this.updateMicProcessingChain();
+
+    if (this.mode === 'rewinding' || this.mode === 'fastForwarding') {
+      if (prevClicks !== next.mechanicalClicks) {
+        this.startShuttleSound(this.mode === 'rewinding' ? 'rew' : 'ffwd', this.shuttleSpeed);
+      }
+    }
 
     // If mic noise reduction toggled while mic is active, rebuild stream cleanly
     if (prevNoise !== next.noiseReduction && this.micStream) {
@@ -361,7 +488,7 @@ export class TapeEngine {
         this.workletNode = new AudioWorkletNode(ctx, 'single-track-capture');
         this.workletNode.port.postMessage({ limiterEnabled: this.settings.limiterEnabled });
         this.workletNode.port.onmessage = (event: MessageEvent<Float32Array>) => {
-          if (this.mode !== 'recording' || this.isPaused) return;
+          if (this.mode !== 'recording' || this.isPaused || !this.captureAccepting) return;
           this.appendRecordingChunk(event.data);
         };
         sourceNode.connect(this.workletNode);
@@ -376,7 +503,7 @@ export class TapeEngine {
     // Safe fallback for environments without AudioWorklet
     const scriptNode = ctx.createScriptProcessor(2048, 1, 1);
     scriptNode.onaudioprocess = (event) => {
-      if (this.mode !== 'recording' || this.isPaused) return;
+      if (this.mode !== 'recording' || this.isPaused || !this.captureAccepting) return;
       const input = event.inputBuffer.getChannelData(0);
       const chunk = new Float32Array(input.length);
       if (this.settings.limiterEnabled) {
@@ -416,7 +543,7 @@ export class TapeEngine {
     const e = Math.min(base.length, end);
     if (e <= s) return 0;
     const span = e - s;
-    const stride = span > 64 ? Math.floor(span / 64) : 1;
+    const stride = span > 48 ? Math.floor(span / 48) : 1;
     let maxAbs = 0;
     for (let i = s; i < e; i += stride) {
       const v = base[i] < 0 ? -base[i] : base[i];
@@ -425,53 +552,68 @@ export class TapeEngine {
     return maxAbs > 1 ? 1 : maxAbs;
   }
 
-  private computeLiveWaveformPeaks(bins = 360): Float32Array {
-    const out = new Float32Array(bins);
-    const base = this.activeTakeBaselineSamples ?? this.pcmSamples;
-    const startSample = Math.max(0, Math.min(this.activeTakeStartSamples, base.length));
-    const takeEnd = startSample + this.recordingTotalSamples;
-    const totalSamples = Math.max(base.length, takeEnd);
+  /**
+   * Computes peak bars strictly for the visible [viewStart .. viewStart + viewDuration]
+   * window directly from pcmSamples (blending live capture buckets while recording).
+   * Sub-millisecond even on long multi-minute recordings with zero extra RAM cache.
+   */
+  getWaveformWindowPeaks(viewStart: number, viewDuration: number, bins: number): Float32Array {
+    const safeBins = Math.max(16, Math.min(600, Math.floor(bins)));
+    const out = new Float32Array(safeBins);
+    if (viewDuration <= 0) return out;
+
+    const base = this.pcmSamples;
+    const isRec = this.mode === 'recording';
+    const startSample = isRec ? Math.max(0, Math.min(this.activeTakeStartSamples, base.length)) : 0;
+    const takeEnd = isRec ? startSample + this.recordingTotalSamples : 0;
+    const totalSamples = isRec ? Math.max(base.length, takeEnd) : base.length;
     if (totalSamples <= 0) return out;
+
+    const winStartSample = Math.max(0, Math.floor(viewStart * this.sampleRate));
+    const winSpanSamples = Math.max(1, viewDuration * this.sampleRate);
+    const step = winSpanSamples / safeBins;
 
     const bucketSize = this.bucketSampleSize;
     const completedBuckets = this.liveTakeBuckets.length;
     const hasPartial = this.currentBucketSamples > 0;
-    const step = totalSamples / bins;
 
-    for (let b = 0; b < bins; b++) {
-      const binStart = Math.floor(b * step);
-      const binEnd = Math.min(totalSamples, Math.max(binStart + 1, Math.floor((b + 1) * step)));
+    for (let b = 0; b < safeBins; b++) {
+      const binStart = Math.floor(winStartSample + b * step);
+      const binEnd = Math.floor(winStartSample + (b + 1) * step);
+      if (binStart >= totalSamples) break;
+      const clampedEnd = Math.min(totalSamples, Math.max(binStart + 1, binEnd));
       let peak = 0;
 
-      // Region 1: untouched audio before the active take
-      if (binStart < startSample) {
-        const p = this.sampleBasePeakRange(base, binStart, Math.min(binEnd, startSample));
-        if (p > peak) peak = p;
-      }
-
-      // Region 2: live captured audio inside the active take
-      const liveStart = Math.max(binStart, startSample);
-      const liveEnd = Math.min(binEnd, takeEnd);
-      if (liveEnd > liveStart) {
-        const relStart = liveStart - startSample;
-        const relEnd = liveEnd - startSample;
-        const bStart = Math.floor(relStart / bucketSize);
-        const bEnd = Math.min(completedBuckets - 1, Math.floor((relEnd - 1) / bucketSize));
-        for (let k = Math.max(0, bStart); k <= bEnd; k++) {
-          const bp = this.liveTakeBuckets[k];
-          if (bp > peak) peak = bp;
+      if (!isRec) {
+        peak = this.sampleBasePeakRange(base, binStart, clampedEnd);
+      } else {
+        // Region 1: untouched audio before active take
+        if (binStart < startSample) {
+          const p = this.sampleBasePeakRange(base, binStart, Math.min(clampedEnd, startSample));
+          if (p > peak) peak = p;
         }
-        // Include trailing partial bucket so the rightmost live edge responds instantly
-        if (hasPartial && relEnd > completedBuckets * bucketSize) {
-          const partialPeak = Math.min(1, this.currentBucketPeak);
-          if (partialPeak > peak) peak = partialPeak;
+        // Region 2: live captured audio inside active take
+        const liveStart = Math.max(binStart, startSample);
+        const liveEnd = Math.min(clampedEnd, takeEnd);
+        if (liveEnd > liveStart) {
+          const relStart = liveStart - startSample;
+          const relEnd = liveEnd - startSample;
+          const bStart = Math.floor(relStart / bucketSize);
+          const bEnd = Math.min(completedBuckets - 1, Math.floor((relEnd - 1) / bucketSize));
+          for (let k = Math.max(0, bStart); k <= bEnd; k++) {
+            const bp = this.liveTakeBuckets[k];
+            if (bp > peak) peak = bp;
+          }
+          if (hasPartial && relEnd > completedBuckets * bucketSize) {
+            const partialPeak = Math.min(1, this.currentBucketPeak);
+            if (partialPeak > peak) peak = partialPeak;
+          }
         }
-      }
-
-      // Region 3: untouched audio after the active take (when punching in mid-tape)
-      if (binEnd > takeEnd && takeEnd < base.length) {
-        const p = this.sampleBasePeakRange(base, Math.max(binStart, takeEnd), binEnd);
-        if (p > peak) peak = p;
+        // Region 3: untouched audio after active take (when punching in mid-tape)
+        if (clampedEnd > takeEnd && takeEnd < base.length) {
+          const p = this.sampleBasePeakRange(base, Math.max(binStart, takeEnd), clampedEnd);
+          if (p > peak) peak = p;
+        }
       }
 
       out[b] = peak;
@@ -481,7 +623,35 @@ export class TapeEngine {
   }
 
   private setWorkletActive(active: boolean): void {
+    this.captureAccepting = active;
     this.workletNode?.port.postMessage({ active });
+  }
+
+  private armRecordingCaptureAfterDelay(): void {
+    if (this.recordArmTimer) {
+      clearTimeout(this.recordArmTimer);
+      this.recordArmTimer = null;
+    }
+    const extraLatencyMs = this.ctx
+      ? Math.min(
+          250,
+          Math.round(((this.ctx.baseLatency || 0) + (this.ctx.outputLatency || 0)) * 1000)
+        )
+      : 0;
+    const delayMs = this.settings.mechanicalClicks
+      ? RECORD_START_CLICK_DELAY_MS + extraLatencyMs
+      : 0;
+    if (delayMs === 0) {
+      this.setWorkletActive(true);
+      this.startRecordingTimer();
+      return;
+    }
+    this.recordArmTimer = setTimeout(() => {
+      this.recordArmTimer = null;
+      if (this.mode !== 'recording' || this.isPaused) return;
+      this.setWorkletActive(true);
+      this.startRecordingTimer();
+    }, delayMs);
   }
 
   private releaseMicStream(): void {
@@ -520,6 +690,10 @@ export class TapeEngine {
       clearInterval(this.positionTimer);
       this.positionTimer = null;
     }
+    if (this.recordArmTimer) {
+      clearTimeout(this.recordArmTimer);
+      this.recordArmTimer = null;
+    }
   }
 
   private stopPlaybackSource(): void {
@@ -536,17 +710,19 @@ export class TapeEngine {
   }
 
   private mergeCapturedTake(): void {
-    if (this.recordingTotalSamples === 0 || !this.activeTakeBaselineSamples) {
+    if (this.recordingTotalSamples === 0) {
       this.recordingChunks = [];
       this.recordingTotalSamples = 0;
-      this.activeTakeBaselineSamples = null;
+      this.liveTakeBuckets = [];
+      this.currentBucketPeak = 0;
+      this.currentBucketSamples = 0;
       return;
     }
 
-    const base = this.activeTakeBaselineSamples;
+    const base = this.pcmSamples;
     const startSample = Math.max(0, Math.min(this.activeTakeStartSamples, base.length));
     const takeLen = this.recordingTotalSamples;
-    const newLength = Math.max(base.length, startSample + takeLen);
+    const replaceLen = Math.min(takeLen, Math.max(0, base.length - startSample));
 
     // Flatten captured take so we can apply clean micro-fades (zero splice pop/click)
     const takeSamples = new Float32Array(takeLen);
@@ -563,34 +739,44 @@ export class TapeEngine {
       takeSamples[takeLen - 1 - i] *= gain;
     }
 
-    // Cassette splice-overwrite: preserve audio before startSample and after endSample
-    const merged = new Float32Array(newLength);
-    if (startSample > 0) {
-      merged.set(base.subarray(0, startSample), 0);
-    }
-    merged.set(takeSamples, startSample);
-    if (startSample + takeLen < base.length) {
-      merged.set(base.subarray(startSample + takeLen), startSample + takeLen);
-    }
+    const { next: merged, removed: replacedSlice } = applySlicePatch(
+      base,
+      startSample,
+      replaceLen,
+      takeSamples
+    );
 
     const takeEndPos = (startSample + takeLen) / this.sampleRate;
+    const prevMarkers = [...this.takeMarkers];
+    const nextMarkers = addSortedMarker(prevMarkers, this.activeTakeStartPos);
+    const prevLastTakeStart = this.lastTakeStart;
+    const nextLastTakeStart = this.activeTakeStartPos;
 
-    // Commit single-step Undo/Redo snapshot
-    this.undoEntry = {
-      previousSamples: base,
-      takeStartPosition: this.activeTakeStartPos,
-      takeEndPosition: takeEndPos,
-    };
-    this.redoEntry = null;
-    this.lastTakeStart = this.activeTakeStartPos;
+    // Push lightweight reversible slice patch onto the rolling 10-step undo stack
+    this.undoStack.push({
+      startSample,
+      patchSamples: replacedSlice,
+      replacedLength: takeLen,
+      prevPosition: this.activeTakeStartPos,
+      nextPosition: takeEndPos,
+      prevMarkers,
+      nextMarkers,
+      prevLastTakeStart,
+      nextLastTakeStart,
+    });
+    if (this.undoStack.length > MAX_UNDO_STEPS) {
+      this.undoStack.shift();
+    }
+    this.redoStack = [];
 
     this.pcmSamples = merged;
     this.position = takeEndPos;
-    this.waveformPeaks = computeWaveformPeaks(this.pcmSamples);
+    this.takeMarkers = nextMarkers;
+    this.lastTakeStart = nextLastTakeStart;
+    this.waveformVersion++;
 
     this.recordingChunks = [];
     this.recordingTotalSamples = 0;
-    this.activeTakeBaselineSamples = null;
     this.liveTakeBuckets = [];
     this.currentBucketPeak = 0;
     this.currentBucketSamples = 0;
@@ -598,6 +784,7 @@ export class TapeEngine {
 
   private haltCurrentMode(commitRecording: boolean): void {
     this.clearTimers();
+    this.shuttleSound.stop();
     this.setWorkletActive(false);
     this.stopPlaybackSource();
 
@@ -606,7 +793,6 @@ export class TapeEngine {
     } else if (this.mode === 'recording') {
       this.recordingChunks = [];
       this.recordingTotalSamples = 0;
-      this.activeTakeBaselineSamples = null;
       this.liveTakeBuckets = [];
       this.currentBucketPeak = 0;
       this.currentBucketSamples = 0;
@@ -619,7 +805,10 @@ export class TapeEngine {
 
     const wasRecording = this.mode === 'recording';
     this.haltCurrentMode(true);
-    if (!wasRecording) {
+    this.shuttleSpeed = 1;
+    if (wasRecording) {
+      this.schedulePostRecordClick('play');
+    } else {
       this.triggerClick('play');
     }
 
@@ -680,8 +869,9 @@ export class TapeEngine {
   async record(): Promise<boolean> {
     if (this.mode === 'recording' && !this.isPaused) return true;
 
-    // Never emit click sounds when entering recording mode (prevents speaker click bleeding into mic)
+    this.clearPostRecordClickTimer();
     this.haltCurrentMode(true);
+    this.shuttleSpeed = 1;
 
     const ok = await this.enableMic();
     if (!ok) {
@@ -691,8 +881,7 @@ export class TapeEngine {
       return false;
     }
 
-    // Prepare take snapshot anchored at current cursor position
-    this.activeTakeBaselineSamples = new Float32Array(this.pcmSamples);
+    // Prepare take anchored at current cursor position (zero full-tape copy)
     this.activeTakeStartPos = Math.max(0, Math.min(this.position, this.getDuration()));
     this.activeTakeStartSamples = Math.round(this.activeTakeStartPos * this.sampleRate);
     this.recordingChunks = [];
@@ -705,9 +894,16 @@ export class TapeEngine {
     this.mode = 'recording';
     this.applySpeakerGain(); // Strictly mutes speaker output while recording
 
+    // Play the mechanical record latch sound immediately, then delay mic capture
+    // strictly after it begins (plus audio latency & decay) so nothing bleeds in.
     if (!this.isPaused) {
-      this.setWorkletActive(true);
-      this.startRecordingTimer();
+      this.triggerClick('record', () => {
+        if (this.mode === 'recording' && !this.isPaused) {
+          this.armRecordingCaptureAfterDelay();
+        }
+      });
+    } else {
+      this.triggerClick('record');
     }
     this.emit('record');
     return true;
@@ -716,7 +912,7 @@ export class TapeEngine {
   private startRecordingTimer(): void {
     this.positionTimer = setInterval(() => {
       if (this.mode !== 'recording' || this.isPaused) return;
-      this.waveformPeaks = this.computeLiveWaveformPeaks();
+      this.waveformVersion++;
       this.emit('tick');
     }, 60);
   }
@@ -736,7 +932,10 @@ export class TapeEngine {
         this.stopPlaybackSource();
       } else if (isRecMode) {
         this.setWorkletActive(false);
+        this.schedulePostRecordClick('pause');
       } else if (this.mode === 'rewinding' || this.mode === 'fastForwarding') {
+        this.shuttleSound.stop();
+        this.shuttleSpeed = 1;
         this.triggerClick('pause');
         this.mode = 'stopped';
       } else {
@@ -749,9 +948,13 @@ export class TapeEngine {
         this.triggerClick('pause');
         this.startPlaybackFromCurrentPosition();
       } else if (isRecMode) {
+        this.clearPostRecordClickTimer();
         this.applySpeakerGain();
-        this.setWorkletActive(true);
-        this.startRecordingTimer();
+        this.triggerClick('pause', () => {
+          if (this.mode === 'recording' && !this.isPaused) {
+            this.armRecordingCaptureAfterDelay();
+          }
+        });
       } else {
         this.triggerClick('pause');
       }
@@ -765,35 +968,57 @@ export class TapeEngine {
     this.haltCurrentMode(true);
     this.mode = 'stopped';
     this.isPaused = false;
+    this.shuttleSpeed = 1;
     this.applySpeakerGain();
-    // Never emit stop click sound when finishing a recording so zero click leaks into the mic/speakers
-    if (!silent && !wasRecording) {
-      this.triggerClick('stop');
+    if (!silent) {
+      if (wasRecording) {
+        this.schedulePostRecordClick('stop');
+      } else {
+        this.triggerClick('stop');
+      }
     }
     this.emit(hadRecording ? 'recorded' : 'stop');
   }
 
   toggleRewind(): void {
     if (this.mode === 'rewinding') {
-      this.stop();
+      // Multi-tap / multi-click cycles 1x -> 2x -> 3x -> 1x
+      this.shuttleSpeed = this.shuttleSpeed === 1 ? 2 : this.shuttleSpeed === 2 ? 3 : 1;
+      this.triggerClick('rew');
+      this.shuttleSound.updateSpeed(this.shuttleSpeed);
+      this.emit('rew-speed');
       return;
     }
     if (this.position <= 0) return;
 
     const wasRecording = this.mode === 'recording';
     this.haltCurrentMode(true);
-    if (!wasRecording) {
-      this.triggerClick('rew');
-    }
     this.mode = 'rewinding';
     this.isPaused = false;
+    this.shuttleSpeed = 1;
     this.applySpeakerGain();
 
+    if (wasRecording) {
+      this.schedulePostRecordClick('rew');
+      this.postRecordShuttleTimer = setTimeout(() => {
+        this.postRecordShuttleTimer = null;
+        if (this.mode === 'rewinding') {
+          this.startShuttleSound('rew', this.shuttleSpeed);
+        }
+      }, RECORD_STOP_CLICK_DELAY_MS);
+    } else {
+      this.triggerClick('rew');
+      this.startShuttleSound('rew', this.shuttleSpeed);
+    }
+
     this.shuttleTimer = setInterval(() => {
-      const next = this.position - SHUTTLE_SPEED / 50;
+      const step = (BASE_SHUTTLE_SPEED * this.shuttleSpeed) / 50;
+      const next = this.position - step;
       if (next <= 0) {
         this.position = 0;
         this.clearTimers();
+        this.shuttleSound.stop();
+        this.shuttleSpeed = 1;
         this.mode = 'stopped';
         this.triggerClick('stop');
         this.emit('shuttle-end');
@@ -807,7 +1032,11 @@ export class TapeEngine {
 
   toggleFastForward(): void {
     if (this.mode === 'fastForwarding') {
-      this.stop();
+      // Multi-tap / multi-click cycles 1x -> 2x -> 3x -> 1x
+      this.shuttleSpeed = this.shuttleSpeed === 1 ? 2 : this.shuttleSpeed === 2 ? 3 : 1;
+      this.triggerClick('ffwd');
+      this.shuttleSound.updateSpeed(this.shuttleSpeed);
+      this.emit('ffwd-speed');
       return;
     }
     const duration = this.getDuration();
@@ -815,19 +1044,33 @@ export class TapeEngine {
 
     const wasRecording = this.mode === 'recording';
     this.haltCurrentMode(true);
-    if (!wasRecording) {
-      this.triggerClick('ffwd');
-    }
     this.mode = 'fastForwarding';
     this.isPaused = false;
+    this.shuttleSpeed = 1;
     this.applySpeakerGain();
+
+    if (wasRecording) {
+      this.schedulePostRecordClick('ffwd');
+      this.postRecordShuttleTimer = setTimeout(() => {
+        this.postRecordShuttleTimer = null;
+        if (this.mode === 'fastForwarding') {
+          this.startShuttleSound('ffwd', this.shuttleSpeed);
+        }
+      }, RECORD_STOP_CLICK_DELAY_MS);
+    } else {
+      this.triggerClick('ffwd');
+      this.startShuttleSound('ffwd', this.shuttleSpeed);
+    }
 
     this.shuttleTimer = setInterval(() => {
       const maxDur = this.getDuration();
-      const next = this.position + SHUTTLE_SPEED / 50;
+      const step = (BASE_SHUTTLE_SPEED * this.shuttleSpeed) / 50;
+      const next = this.position + step;
       if (next >= maxDur) {
         this.position = maxDur;
         this.clearTimers();
+        this.shuttleSound.stop();
+        this.shuttleSpeed = 1;
         this.mode = 'stopped';
         this.triggerClick('stop');
         this.emit('shuttle-end');
@@ -856,76 +1099,296 @@ export class TapeEngine {
   rewindToStart(): void {
     const wasRecording = this.mode === 'recording';
     this.seek(0);
-    if (!wasRecording) {
+    if (wasRecording) {
+      this.schedulePostRecordClick('rew');
+    } else {
       this.triggerClick('rew');
     }
   }
 
-  undoLastTake(): number | null {
-    if (this.mode === 'recording') {
-      this.stop(true);
-    } else if (this.mode !== 'stopped') {
-      this.haltCurrentMode(true);
-      this.mode = 'stopped';
-      this.isPaused = false;
+  /**
+   * Jumps backward through recorded take markers (wrapping around to the latest
+   * marker when already at or before the earliest marker).
+   */
+  goToPreviousTake(): { position: number; index: number; total: number } | null {
+    const markers = this.takeMarkers;
+    if (markers.length === 0) return null;
+
+    const currentPos = this.position;
+    let targetIdx = -1;
+    for (let i = markers.length - 1; i >= 0; i--) {
+      if (markers[i] < currentPos - 0.25) {
+        targetIdx = i;
+        break;
+      }
     }
+    if (targetIdx === -1) return null;
 
-    if (!this.undoEntry) return null;
-
-    this.triggerClick('undo');
-    const currentSamples = new Float32Array(this.pcmSamples);
-    const currentEnd = this.position;
-
-    const restored = new Float32Array(this.undoEntry.previousSamples);
-    const cuePos = this.undoEntry.takeStartPosition;
-
-    this.redoEntry = {
-      nextSamples: currentSamples,
-      endPosition: currentEnd,
-    };
-    this.undoEntry = null;
-
-    this.pcmSamples = restored;
-    this.position = Math.max(0, Math.min(cuePos, this.getDuration()));
-    this.waveformPeaks = computeWaveformPeaks(this.pcmSamples);
-    this.lastTakeStart = this.position;
-    this.applySpeakerGain();
-    this.emit('undo');
-    return this.position;
+    const targetPos = Math.max(0, Math.min(markers[targetIdx], this.getDuration()));
+    this.seek(targetPos);
+    return { position: targetPos, index: targetIdx + 1, total: markers.length };
   }
 
-  redoLastTake(): number | null {
-    if (this.mode === 'recording') {
+  /**
+   * Jumps forward through recorded take markers (stops at the latest marker).
+   */
+  goToNextTake(): { position: number; index: number; total: number } | null {
+    const markers = this.takeMarkers;
+    if (markers.length === 0) return null;
+
+    const currentPos = this.position;
+    let targetIdx = -1;
+    for (let i = 0; i < markers.length; i++) {
+      if (markers[i] > currentPos + 0.25) {
+        targetIdx = i;
+        break;
+      }
+    }
+    if (targetIdx === -1) return null;
+
+    const targetPos = Math.max(0, Math.min(markers[targetIdx], this.getDuration()));
+    this.seek(targetPos);
+    return { position: targetPos, index: targetIdx + 1, total: markers.length };
+  }
+
+  /**
+   * Undoes the specified take number (1-based). If it is the top undo entry,
+   * pops it directly. If it is an earlier non-overlapping entry in the rolling
+   * 10-step stack, removes just that take safely and shifts later offsets.
+   */
+  undoTakeByNumber(
+    targetTakeNumber: number | null
+  ): { position: number; takeNumber: number; remaining: number; blockedByOverlap?: boolean } | null {
+    if (targetTakeNumber === null || targetTakeNumber <= 0) {
+      const res = this.undoLastTake();
+      return res ? { ...res, takeNumber: this.undoStack.length + 1 } : null;
+    }
+
+    const markerTime = this.takeMarkers[targetTakeNumber - 1];
+    if (markerTime === undefined) {
+      return null;
+    }
+
+    // Find matching entry from top down (prefer most recent recording at that marker)
+    let matchIdx = -1;
+    for (let i = this.undoStack.length - 1; i >= 0; i--) {
+      const e = this.undoStack[i];
+      if (e.nextLastTakeStart !== null && Math.abs(e.nextLastTakeStart - markerTime) <= 0.16) {
+        matchIdx = i;
+        break;
+      }
+    }
+    if (matchIdx === -1) return null;
+
+    // Fast exact path: target take is right on top of the undo stack
+    if (matchIdx === this.undoStack.length - 1) {
+      const res = this.undoLastTake();
+      return res ? { ...res, takeNumber: targetTakeNumber } : null;
+    }
+
+    const wasRecording = this.mode === 'recording';
+    if (wasRecording) {
       this.stop(true);
     } else if (this.mode !== 'stopped') {
       this.haltCurrentMode(true);
       this.mode = 'stopped';
       this.isPaused = false;
+      this.shuttleSpeed = 1;
     }
 
-    if (!this.redoEntry) return null;
+    const entry = this.undoStack[matchIdx];
+    const entryStart = entry.startSample;
+    const entryEnd = entry.startSample + entry.replacedLength;
 
-    this.triggerClick('undo');
-    const previousSamples = new Float32Array(this.pcmSamples);
-    const startPos = this.position;
+    // Verify no newer undo entry overlaps this take's sample range
+    for (let j = matchIdx + 1; j < this.undoStack.length; j++) {
+      const later = this.undoStack[j];
+      const laterStart = later.startSample;
+      const laterEnd = later.startSample + later.replacedLength;
+      if (laterStart < entryEnd && laterEnd > entryStart) {
+        return {
+          position: this.position,
+          takeNumber: targetTakeNumber,
+          remaining: this.undoStack.length,
+          blockedByOverlap: true,
+        };
+      }
+    }
 
-    const restored = new Float32Array(this.redoEntry.nextSamples);
-    const endPos = this.redoEntry.endPosition;
+    if (wasRecording) {
+      this.schedulePostRecordClick('undo');
+    } else {
+      this.triggerClick('undo');
+    }
 
-    this.undoEntry = {
-      previousSamples,
-      takeStartPosition: startPos,
-      takeEndPosition: endPos,
-    };
-    this.redoEntry = null;
+    const { next: restored, removed: redoPatch } = applySlicePatch(
+      this.pcmSamples,
+      entryStart,
+      entry.replacedLength,
+      entry.patchSamples
+    );
+
+    const deltaSamples = entry.patchSamples.length - entry.replacedLength;
+    const deltaSec = deltaSamples / this.sampleRate;
+
+    // Remove entry and adjust any later non-overlapping stack entries
+    this.undoStack.splice(matchIdx, 1);
+    const markerExistedBefore = entry.prevMarkers.some(
+      (m) => Math.abs(m - markerTime) <= 0.16
+    );
+    const adjustMarkers = (list: number[]) =>
+      list
+        .filter((m) => markerExistedBefore || Math.abs(m - markerTime) > 0.16)
+        .map((m) => (m > markerTime + 0.16 ? Math.max(0, Number((m + deltaSec).toFixed(3))) : m));
+
+    for (let j = matchIdx; j < this.undoStack.length; j++) {
+      const later = this.undoStack[j];
+      if (later.startSample >= entryEnd) {
+        later.startSample = Math.max(0, later.startSample + deltaSamples);
+        later.prevPosition = Math.max(0, later.prevPosition + deltaSec);
+        later.nextPosition = Math.max(0, later.nextPosition + deltaSec);
+        if (later.prevLastTakeStart !== null && later.prevLastTakeStart > markerTime + 0.16) {
+          later.prevLastTakeStart = Math.max(0, later.prevLastTakeStart + deltaSec);
+        }
+        if (later.nextLastTakeStart !== null && later.nextLastTakeStart > markerTime + 0.16) {
+          later.nextLastTakeStart = Math.max(0, later.nextLastTakeStart + deltaSec);
+        }
+      }
+      later.prevMarkers = adjustMarkers(later.prevMarkers);
+      later.nextMarkers = adjustMarkers(later.nextMarkers);
+    }
+
+    const prevMarkersLive = [...this.takeMarkers];
+    const nextMarkersLive = adjustMarkers(prevMarkersLive);
+    this.takeMarkers = nextMarkersLive;
+
+    this.redoStack.push({
+      startSample: entryStart,
+      patchSamples: redoPatch,
+      replacedLength: entry.patchSamples.length,
+      prevPosition: entry.nextPosition,
+      nextPosition: entry.prevPosition,
+      prevMarkers: nextMarkersLive,
+      nextMarkers: prevMarkersLive,
+      prevLastTakeStart: entry.nextLastTakeStart,
+      nextLastTakeStart: entry.prevLastTakeStart,
+    });
+    if (this.redoStack.length > MAX_UNDO_STEPS) {
+      this.redoStack.shift();
+    }
 
     this.pcmSamples = restored;
-    this.position = Math.max(0, Math.min(endPos, this.getDuration()));
-    this.waveformPeaks = computeWaveformPeaks(this.pcmSamples);
-    this.lastTakeStart = startPos;
+    this.lastTakeStart =
+      this.takeMarkers.length > 0 ? this.takeMarkers[this.takeMarkers.length - 1] : null;
+    this.position = Math.max(0, Math.min(entry.prevPosition, this.getDuration()));
+    this.waveformVersion++;
+    this.applySpeakerGain();
+    this.emit('undo');
+    return { position: this.position, takeNumber: targetTakeNumber, remaining: this.undoStack.length };
+  }
+
+  undoLastTake(): { position: number; remaining: number } | null {
+    const wasRecording = this.mode === 'recording';
+    if (wasRecording) {
+      this.stop(true);
+    } else if (this.mode !== 'stopped') {
+      this.haltCurrentMode(true);
+      this.mode = 'stopped';
+      this.isPaused = false;
+      this.shuttleSpeed = 1;
+    }
+
+    const entry = this.undoStack.pop();
+    if (!entry) return null;
+
+    if (wasRecording) {
+      this.schedulePostRecordClick('undo');
+    } else {
+      this.triggerClick('undo');
+    }
+
+    const { next: restored, removed: redoPatch } = applySlicePatch(
+      this.pcmSamples,
+      entry.startSample,
+      entry.replacedLength,
+      entry.patchSamples
+    );
+
+    this.redoStack.push({
+      startSample: entry.startSample,
+      patchSamples: redoPatch,
+      replacedLength: entry.patchSamples.length,
+      prevPosition: entry.nextPosition,
+      nextPosition: entry.prevPosition,
+      prevMarkers: entry.nextMarkers,
+      nextMarkers: entry.prevMarkers,
+      prevLastTakeStart: entry.nextLastTakeStart,
+      nextLastTakeStart: entry.prevLastTakeStart,
+    });
+    if (this.redoStack.length > MAX_UNDO_STEPS) {
+      this.redoStack.shift();
+    }
+
+    this.pcmSamples = restored;
+    this.takeMarkers = [...entry.prevMarkers];
+    this.lastTakeStart = entry.prevLastTakeStart;
+    this.position = Math.max(0, Math.min(entry.prevPosition, this.getDuration()));
+    this.waveformVersion++;
+    this.applySpeakerGain();
+    this.emit('undo');
+    return { position: this.position, remaining: this.undoStack.length };
+  }
+
+  redoLastTake(): { position: number; remaining: number } | null {
+    const wasRecording = this.mode === 'recording';
+    if (wasRecording) {
+      this.stop(true);
+    } else if (this.mode !== 'stopped') {
+      this.haltCurrentMode(true);
+      this.mode = 'stopped';
+      this.isPaused = false;
+      this.shuttleSpeed = 1;
+    }
+
+    const entry = this.redoStack.pop();
+    if (!entry) return null;
+
+    if (wasRecording) {
+      this.schedulePostRecordClick('undo');
+    } else {
+      this.triggerClick('undo');
+    }
+
+    const { next: restored, removed: undoPatch } = applySlicePatch(
+      this.pcmSamples,
+      entry.startSample,
+      entry.replacedLength,
+      entry.patchSamples
+    );
+
+    this.undoStack.push({
+      startSample: entry.startSample,
+      patchSamples: undoPatch,
+      replacedLength: entry.patchSamples.length,
+      prevPosition: entry.nextPosition,
+      nextPosition: entry.prevPosition,
+      prevMarkers: entry.nextMarkers,
+      nextMarkers: entry.prevMarkers,
+      prevLastTakeStart: entry.nextLastTakeStart,
+      nextLastTakeStart: entry.prevLastTakeStart,
+    });
+    if (this.undoStack.length > MAX_UNDO_STEPS) {
+      this.undoStack.shift();
+    }
+
+    this.pcmSamples = restored;
+    this.takeMarkers = [...entry.prevMarkers];
+    this.lastTakeStart = entry.prevLastTakeStart;
+    this.position = Math.max(0, Math.min(entry.prevPosition, this.getDuration()));
+    this.waveformVersion++;
     this.applySpeakerGain();
     this.emit('redo');
-    return this.position;
+    return { position: this.position, remaining: this.redoStack.length };
   }
 
   loadData(params: {
@@ -933,21 +1396,28 @@ export class TapeEngine {
     sampleRate: number;
     position?: number;
     lastTakeStart?: number | null;
-    undoEntry?: UndoEntry | null;
-    redoEntry?: RedoEntry | null;
+    takeMarkers?: number[];
+    undoStack?: SliceUndoEntry[];
+    redoStack?: SliceUndoEntry[];
   }): void {
     this.haltCurrentMode(false);
     this.mode = 'stopped';
     this.isPaused = false;
+    this.shuttleSpeed = 1;
 
     this.sampleRate = params.sampleRate || this.ctx?.sampleRate || 48000;
     this.pcmSamples = new Float32Array(params.samples);
     const duration = this.pcmSamples.length / this.sampleRate;
     this.position = Math.max(0, Math.min(params.position ?? 0, duration));
     this.lastTakeStart = params.lastTakeStart ?? null;
-    this.undoEntry = params.undoEntry ?? null;
-    this.redoEntry = params.redoEntry ?? null;
-    this.waveformPeaks = computeWaveformPeaks(this.pcmSamples);
+    this.takeMarkers = Array.isArray(params.takeMarkers)
+      ? [...params.takeMarkers].filter((m) => Number.isFinite(m) && m >= 0 && m <= duration).sort((a, b) => a - b)
+      : params.lastTakeStart !== null && params.lastTakeStart !== undefined
+        ? [Math.max(0, Math.min(params.lastTakeStart, duration))]
+        : [];
+    this.undoStack = Array.isArray(params.undoStack) ? params.undoStack.slice(-MAX_UNDO_STEPS) : [];
+    this.redoStack = Array.isArray(params.redoStack) ? params.redoStack.slice(-MAX_UNDO_STEPS) : [];
+    this.waveformVersion++;
     this.error = null;
     this.applySpeakerGain();
     this.emit('loaded');
@@ -957,12 +1427,14 @@ export class TapeEngine {
     this.haltCurrentMode(false);
     this.mode = 'stopped';
     this.isPaused = false;
+    this.shuttleSpeed = 1;
     this.pcmSamples = new Float32Array(0);
     this.position = 0;
     this.lastTakeStart = null;
-    this.undoEntry = null;
-    this.redoEntry = null;
-    this.waveformPeaks = new Float32Array(360);
+    this.takeMarkers = [];
+    this.undoStack = [];
+    this.redoStack = [];
+    this.waveformVersion++;
     this.error = null;
     this.applySpeakerGain();
     this.emit('cleared');
@@ -1000,6 +1472,8 @@ export class TapeEngine {
   }
 
   dispose(): void {
+    this.clearPostRecordClickTimer();
+    this.shuttleSound.stopImmediate();
     this.haltCurrentMode(false);
     this.releaseMicStream();
     if (this.ctx) {

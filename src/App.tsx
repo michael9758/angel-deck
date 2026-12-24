@@ -5,13 +5,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
   Download,
+  FilePlus,
   FolderOpen,
+  Menu,
   Redo2,
-  RotateCcw,
   Save,
   Settings,
   SkipBack,
+  SkipForward,
   Undo2,
   AlertCircle,
   X,
@@ -30,6 +33,7 @@ import {
 } from './audio/storage';
 import {
   DEFAULT_SETTINGS,
+  MAX_UNDO_STEPS,
   type AudioSettings,
   type TapeEngineState,
 } from './types';
@@ -43,6 +47,7 @@ import { ConfirmModal } from './components/ConfirmModal';
 const INITIAL_ENGINE_STATE: TapeEngineState = {
   mode: 'stopped',
   isPaused: false,
+  shuttleSpeed: 1,
   isMicLive: false,
   micPermission: 'prompt',
   position: 0,
@@ -50,18 +55,27 @@ const INITIAL_ENGINE_STATE: TapeEngineState = {
   sampleRate: 48000,
   hasAudio: false,
   lastTakeStart: null,
+  takeMarkers: [],
   canUndo: false,
   canRedo: false,
+  undoCount: 0,
+  redoCount: 0,
   undoTargetPosition: null,
-  waveformPeaks: new Float32Array(360),
+  undoTargetTakeNumber: null,
+  undoableTakeNumbers: [],
+  waveformVersion: 0,
   error: null,
 };
 
-function getTransportStatusLabel(mode: TapeEngineState['mode'], isPaused: boolean): string {
+function getTransportStatusLabel(
+  mode: TapeEngineState['mode'],
+  isPaused: boolean,
+  shuttleSpeed: 1 | 2 | 3
+): string {
   if (mode === 'recording') return isPaused ? 'Record Paused' : 'Recording';
   if (mode === 'playing') return isPaused ? 'Paused' : 'Playing';
-  if (mode === 'rewinding') return 'Rewinding';
-  if (mode === 'fastForwarding') return 'Fast-Forward';
+  if (mode === 'rewinding') return `Rewinding ${shuttleSpeed}×`;
+  if (mode === 'fastForwarding') return `Fast-Fwd ${shuttleSpeed}×`;
   if (isPaused) return 'Paused';
   return 'Ready';
 }
@@ -78,12 +92,16 @@ export default function App() {
   const [settings, setSettings] = useState<AudioSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmNewOpen, setConfirmNewOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [metersOpen, setMetersOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [autoSaveNote, setAutoSaveNote] = useState<string | null>(null);
+  const [pageFocusToken, setPageFocusToken] = useState(0);
 
   const titleRef = useRef(title);
   const settingsRef = useRef(settings);
   const modalOpenRef = useRef(false);
+  const currentTakeNumberRef = useRef(0);
   titleRef.current = title;
   settingsRef.current = settings;
   modalOpenRef.current = settingsOpen || confirmNewOpen;
@@ -109,8 +127,9 @@ export default function App() {
           samples: raw.samples,
           position: raw.position,
           lastTakeStart: raw.lastTakeStart,
-          undoEntry: raw.undoEntry,
-          redoEntry: raw.redoEntry,
+          takeMarkers: raw.takeMarkers,
+          undoStack: raw.undoStack,
+          redoStack: raw.redoStack,
           settings: settingsRef.current,
         });
         setAutoSaveNote('Saved locally');
@@ -150,9 +169,11 @@ export default function App() {
           sampleRate: saved.sampleRate,
           position: saved.position,
           lastTakeStart: saved.lastTakeStart,
-          undoEntry: saved.undoEntry,
-          redoEntry: saved.redoEntry,
+          takeMarkers: saved.takeMarkers,
+          undoStack: saved.undoStack,
+          redoStack: saved.redoStack,
         });
+        setPageFocusToken((t) => t + 1);
         if (saved.samples.length > 0) {
           setAutoSaveNote('Restored last session');
         }
@@ -215,6 +236,10 @@ export default function App() {
     engineRef.current?.toggleFastForward();
   }, []);
 
+  const handleMicDetent = useCallback(() => {
+    engineRef.current?.triggerDetentClick();
+  }, []);
+
   const handleSeek = useCallback(
     (sec: number) => {
       engineRef.current?.seek(sec);
@@ -224,28 +249,56 @@ export default function App() {
   );
 
   const handleUndo = useCallback(() => {
-    const cued = engineRef.current?.undoLastTake();
-    if (cued !== null && cued !== undefined) {
-      showToast(`Last take undone — cued back to ${formatTime(cued)}`);
-    }
-  }, [showToast]);
-
-  const handleGoToLastTake = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    const target = engine.getState().lastTakeStart;
-    if (target === null) return;
-    engine.seek(target);
-    showToast(`Cued to last take (${formatTime(target)})`);
+    const target = currentTakeNumberRef.current || null;
+    const res = engine.undoTakeByNumber(target);
+    if (!res) return;
+    if (res.blockedByOverlap) {
+      showToast(`Undo the newer overlapping take before undoing take ${res.takeNumber}`);
+      return;
+    }
+    setPageFocusToken((t) => t + 1);
+    showToast(`Take ${res.takeNumber} undone — cued to ${formatTime(res.position)}`);
+  }, [showToast]);
+
+  const handlePrevTake = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const res = engine.goToPreviousTake();
+    if (!res) return;
+    setPageFocusToken((t) => t + 1);
+    showToast(`Take ${res.index} of ${res.total} — ${formatTime(res.position)}`);
+    scheduleAutoSave();
+  }, [showToast, scheduleAutoSave]);
+
+  const handleNextTake = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const res = engine.goToNextTake();
+    if (!res) return;
+    setPageFocusToken((t) => t + 1);
+    showToast(`Take ${res.index} of ${res.total} — ${formatTime(res.position)}`);
     scheduleAutoSave();
   }, [showToast, scheduleAutoSave]);
 
   const handleRedo = useCallback(() => {
-    const pos = engineRef.current?.redoLastTake();
-    if (pos !== null && pos !== undefined) {
-      showToast(`Take restored — cued to ${formatTime(pos)}`);
+    const res = engineRef.current?.redoLastTake();
+    if (res) {
+      setPageFocusToken((t) => t + 1);
+      showToast(`Take restored — cued to ${formatTime(res.position)}`);
     }
   }, [showToast]);
+
+  const getWindowPeaks = useCallback(
+    (viewStart: number, viewDuration: number, bins: number) => {
+      return (
+        engineRef.current?.getWaveformWindowPeaks(viewStart, viewDuration, bins) ??
+        new Float32Array(bins)
+      );
+    },
+    []
+  );
 
   const handleCheckMic = useCallback(async () => {
     const ok = await engineRef.current?.enableMic();
@@ -265,6 +318,7 @@ export default function App() {
       samples: raw.samples,
       position: raw.position,
       lastTakeStart: raw.lastTakeStart,
+      takeMarkers: raw.takeMarkers,
     });
     showToast('Project file (.tape) saved');
   }, [title, showToast]);
@@ -287,7 +341,9 @@ export default function App() {
           sampleRate: parsed.sampleRate,
           position: parsed.position,
           lastTakeStart: parsed.lastTakeStart,
+          takeMarkers: parsed.takeMarkers,
         });
+        setPageFocusToken((t) => t + 1);
         showToast(`Loaded "${parsed.title}"`);
         scheduleAutoSave();
       } catch (err) {
@@ -321,6 +377,7 @@ export default function App() {
   const handleConfirmNewTape = useCallback(async () => {
     setConfirmNewOpen(false);
     engineRef.current?.clearTape();
+    setPageFocusToken((t) => t + 1);
     setTitle('Untitled Recording');
     await clearTapeFromIndexedDB();
     setAutoSaveNote('Blank tape ready');
@@ -330,7 +387,7 @@ export default function App() {
   // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // Allow closing modals with Escape
+      // Allow closing modals or the compact menu with Escape
       if (e.key === 'Escape') {
         if (settingsOpen) {
           setSettingsOpen(false);
@@ -338,6 +395,10 @@ export default function App() {
         }
         if (confirmNewOpen) {
           setConfirmNewOpen(false);
+          return;
+        }
+        if (menuOpen) {
+          setMenuOpen(false);
           return;
         }
       }
@@ -380,8 +441,8 @@ export default function App() {
 
       const state = engine.getState();
 
-      // Ignore key repeats on toggles
-      if (e.repeat && [' ', 'p', 'r', 's', 'm'].includes(lower)) {
+      // Ignore key repeats on toggles and multi-tap speed cycling
+      if (e.repeat && [' ', 'p', 'r', 's', 'm', 'arrowleft', 'arrowright'].includes(lower)) {
         e.preventDefault();
         return;
       }
@@ -419,6 +480,7 @@ export default function App() {
         case 'home':
           e.preventDefault();
           engine.rewindToStart();
+          setPageFocusToken((t) => t + 1);
           showToast('Cued to 00:00');
           break;
         case 'm':
@@ -455,6 +517,7 @@ export default function App() {
   }, [
     settingsOpen,
     confirmNewOpen,
+    menuOpen,
     handlePlay,
     handleStop,
     handlePause,
@@ -472,7 +535,32 @@ export default function App() {
   }, []);
 
   const isRecording = engineState.mode === 'recording';
-  const statusText = getTransportStatusLabel(engineState.mode, engineState.isPaused);
+  const statusText = getTransportStatusLabel(
+    engineState.mode,
+    engineState.isPaused,
+    engineState.shuttleSpeed
+  );
+  const currentTakeNumber = (() => {
+    const markers = engineState.takeMarkers;
+    if (markers.length === 0) return 0;
+    let idx = 0;
+    for (let i = 0; i < markers.length; i++) {
+      if (markers[i] <= engineState.position + 0.15) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+    return idx + 1;
+  })();
+  currentTakeNumberRef.current = currentTakeNumber;
+  const totalTakes = engineState.takeMarkers.length;
+  const canGoPrevTake = totalTakes > 0 && currentTakeNumber > 1;
+  const canGoNextTake = totalTakes > 0 && currentTakeNumber < totalTakes;
+  const canUndoCurrentTake =
+    currentTakeNumber > 0
+      ? engineState.undoableTakeNumbers.includes(currentTakeNumber)
+      : engineState.canUndo;
 
   return (
     <div className="min-h-screen w-full flex flex-col items-center justify-center px-3 py-5 sm:px-6 sm:py-8">
@@ -488,9 +576,9 @@ export default function App() {
 
       {/* Main Brushed Aluminum Hardware Deck */}
       <main className="relative w-full max-w-[1080px] rounded-[18px] brushed-aluminum overflow-hidden flex flex-col">
-        {/* Top Fascia Bar: Brand + Power Jewel + Editable Title + Save / Load / Export / New / Settings */}
-        <header className="px-5 py-4 sm:px-7 sm:py-4.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 min-w-0 flex-1">
+        {/* Top Fascia Bar: Brand + Editable Title + Actions (desktop) or Hamburger Menu (narrower viewports) */}
+        <header className="px-4 py-3.5 sm:px-7 sm:py-4.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="flex items-center gap-2.5 shrink-0">
               <span className="text-[18.5px] leading-none font-bold tracking-[0.14em] uppercase text-[#c4362c] whitespace-nowrap">
                 Angel Deck
@@ -502,6 +590,7 @@ export default function App() {
               )}
             </div>
 
+            {/* Desktop inline title input */}
             <input
               type="text"
               value={title}
@@ -509,11 +598,12 @@ export default function App() {
               aria-label="Recording title"
               placeholder="Untitled Recording"
               maxLength={80}
-              className="w-full max-w-sm bg-white/55 hover:bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base sm:text-lg px-3 py-1.5 rounded-md border border-black/18 shadow-inner transition-colors"
+              className="hidden lg:block w-full min-w-[140px] max-w-sm bg-white/55 hover:bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base sm:text-lg px-3 py-1.5 rounded-md border border-black/18 shadow-inner transition-colors"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Desktop inline action buttons */}
+          <div className="hidden lg:flex flex-nowrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleSaveProject}
@@ -551,7 +641,7 @@ export default function App() {
               title="Clear and start a new blank tape"
               className="deck-action-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0"
             >
-              <RotateCcw className="w-4 h-4 shrink-0" />
+              <FilePlus className="w-4 h-4 shrink-0" />
               <span>New</span>
             </button>
 
@@ -565,7 +655,116 @@ export default function App() {
               <Settings className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Narrower viewport hamburger menu button */}
+          <button
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-expanded={menuOpen}
+            aria-controls="deck-mobile-menu"
+            aria-label={menuOpen ? 'Close tape menu' : 'Open tape menu'}
+            title={menuOpen ? 'Close menu' : 'Tape title & file menu'}
+            className="lg:hidden deck-action-btn inline-flex items-center justify-center p-2 rounded-md min-h-[42px] min-w-[42px] cursor-pointer shrink-0"
+          >
+            {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
         </header>
+
+        {/* Slide-down brushed-aluminum fascia menu for narrower viewports */}
+        {menuOpen && (
+          <div id="deck-mobile-menu" className="lg:hidden">
+            <div className="machined-seam-h w-full" aria-hidden="true" />
+            <div className="px-4 py-4 sm:px-6 bg-black/[0.04] shadow-[inset_0_3px_8px_rgba(0,0,0,0.08)] flex flex-col gap-3.5">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="mobile-recording-title"
+                  className="text-[11px] font-semibold tracking-[0.12em] uppercase text-[#28303b]"
+                >
+                  Tape Title
+                </label>
+                <input
+                  id="mobile-recording-title"
+                  type="text"
+                  value={title}
+                  onChange={(e) => handleTitleChange(e.target.value)}
+                  aria-label="Recording title"
+                  placeholder="Untitled Recording"
+                  maxLength={80}
+                  className="w-full bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base px-3 py-2 rounded-md border border-black/18 shadow-inner transition-colors"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSaveProject();
+                    setMenuOpen(false);
+                  }}
+                  title="Save project file"
+                  className="deck-action-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
+                >
+                  <Save className="w-4 h-4 shrink-0" />
+                  <span>Save</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleLoadClick();
+                    setMenuOpen(false);
+                  }}
+                  title="Load project file"
+                  className="deck-action-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
+                >
+                  <FolderOpen className="w-4 h-4 shrink-0" />
+                  <span>Load</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleExportWav();
+                    setMenuOpen(false);
+                  }}
+                  disabled={!engineState.hasAudio}
+                  title="Export recording as a WAV file"
+                  className="deck-action-btn-primary inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>Export</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleRequestNewTape();
+                    setMenuOpen(false);
+                  }}
+                  title="Clear and start a new blank tape"
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
+                >
+                  <FilePlus className="w-4 h-4 shrink-0" />
+                  <span>New</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(true);
+                    setMenuOpen(false);
+                  }}
+                  title="Audio quality settings and keyboard shortcuts"
+                  aria-label="Open deck settings and keyboard shortcuts"
+                  className="deck-action-btn col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
+                >
+                  <Settings className="w-4 h-4 shrink-0" />
+                  <span>Settings</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Continuous horizontal machined parting seam */}
         <div className="machined-seam-h w-full" aria-hidden="true" />
@@ -591,164 +790,276 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Deck Body: Split by a continuous machined vertical seam groove */}
+        {/* Main Deck Body: Split by a continuous machined vertical seam groove on desktop; meters fold under a retro hinged cover on narrower viewports */}
         <div className="grid grid-cols-1 lg:grid-cols-[5fr_2px_7fr]">
-          {/* LEFT BAY: Analog VU Meter, Drum Tape Counter & Matching Vertical Faders */}
-          <div className="p-5 sm:p-6 flex flex-col gap-5 justify-between">
-            <div className="flex flex-col gap-4">
-              <AnalogVuMeter
-                getMeterLevel={getMeterLevel}
-                mode={engineState.mode}
-                isMicLive={engineState.isMicLive}
-                onRequestMic={handleCheckMic}
-              />
+          {/* LEFT BAY (ordered below Cassette/Transport on < lg inside a retro disclosure cover) */}
+          <div className="order-3 lg:order-1 flex flex-col">
+            <div className="lg:hidden machined-seam-h w-full" aria-hidden="true" />
 
-              {/* Mechanical Drum-Style Tape Counter */}
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[11px] font-semibold tracking-[0.08em] uppercase whitespace-nowrap text-[#28303b]">
-                  Tape Counter / Status
+            {/* Authentic retro flip-down control door header (narrower viewports only) */}
+            <button
+              type="button"
+              onClick={() => setMetersOpen((prev) => !prev)}
+              aria-expanded={metersOpen}
+              aria-controls="deck-meters-panel"
+              className="lg:hidden group relative w-full px-4 py-3 sm:px-6 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors hover:bg-black/[0.025] active:bg-black/[0.045]"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(0,0,0,0.025) 100%)',
+                boxShadow: metersOpen
+                  ? 'inset 0 -1px 0 rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.65)'
+                  : 'inset 0 1px 0 rgba(255,255,255,0.65)',
+              }}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                {/* Tiny machined corner screw accent */}
+                <span
+                  aria-hidden="true"
+                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/30 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)] relative"
+                  style={{
+                    background: 'radial-gradient(circle at 35% 35%, #b8c0ca, #69727e)',
+                  }}
+                >
+                  <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[5px] h-px bg-black/55 rotate-[-35deg]" />
                 </span>
-                <div className="aluminum-well rounded-lg px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <div
-                      className="drum-counter-bezel rounded-[4px] p-1 inline-flex items-center gap-[2px]"
-                      aria-label={`Tape position ${formatTime(engineState.position)}`}
-                    >
-                      {formatTime(engineState.position)
-                        .split('')
-                        .map((char, idx) =>
-                          char === ':' ? (
-                            <span
-                              key={`sep-${idx}`}
-                              className="px-0.5 font-mono text-xl sm:text-2xl font-bold text-[#c8cfd8] leading-none"
-                            >
-                              :
-                            </span>
-                          ) : (
-                            <span
-                              key={`d-${idx}`}
-                              className="drum-digit w-7 sm:w-8 h-9 sm:h-10 rounded-[2px] flex items-center justify-center font-mono tabular-nums text-2xl sm:text-[26px] font-semibold leading-none"
-                            >
-                              {char}
-                            </span>
-                          )
-                        )}
-                    </div>
-                    <span className="text-xs font-mono tabular-nums font-semibold text-[#2b323d]">
-                      / {formatTime(engineState.duration)}
-                    </span>
-                  </div>
+                <span className="text-[11px] font-semibold tracking-[0.12em] sm:tracking-[0.14em] uppercase text-[#1e232a] whitespace-nowrap">
+                  <span className="sm:hidden">Meters &amp; Levels</span>
+                  <span className="hidden sm:inline">Meters · Counter · Levels</span>
+                </span>
+              </div>
 
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span
-                      className={`inline-flex items-center text-[11px] font-semibold tracking-[0.06em] uppercase px-2 py-1 rounded ${
-                        isRecording
-                          ? 'bg-[#c4362c] text-white'
-                          : engineState.mode === 'playing'
-                            ? 'bg-[#e89820] text-[#1a150b]'
-                            : 'bg-[#2a313b] text-slate-100'
-                      }`}
-                    >
-                      {statusText}
-                    </span>
+              {/* Subtle horizontal ribbed aluminum finger-latch grip (center, tablet+) */}
+              <div
+                aria-hidden="true"
+                className="hidden sm:flex flex-col gap-[2px] w-16 opacity-60 group-hover:opacity-85 transition-opacity"
+              >
+                <span className="h-[1.5px] rounded-full bg-black/25 border-b border-white/60" />
+                <span className="h-[1.5px] rounded-full bg-black/25 border-b border-white/60" />
+                <span className="h-[1.5px] rounded-full bg-black/25 border-b border-white/60" />
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className={`inline-flex items-center text-[10px] font-semibold tracking-[0.06em] uppercase px-2 py-0.5 rounded ${
+                    isRecording
+                      ? 'bg-[#c4362c] text-white'
+                      : engineState.mode === 'playing'
+                        ? 'bg-[#e89820] text-[#1a150b]'
+                        : 'bg-[#2a313b] text-slate-100'
+                  }`}
+                >
+                  {statusText}
+                </span>
+                <span className="deck-action-btn w-7 h-7 rounded-[5px] flex items-center justify-center">
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-200 ${
+                      metersOpen ? 'rotate-180' : 'rotate-0'
+                    }`}
+                  />
+                </span>
+              </div>
+            </button>
+
+            {/* Collapsible inner hardware bay (always open on desktop lg+) */}
+            <div
+              id="deck-meters-panel"
+              className={`${
+                metersOpen ? 'flex' : 'hidden lg:flex'
+              } p-4 sm:p-6 flex-col gap-5 justify-between flex-1 bg-black/[0.03] lg:bg-transparent shadow-[inset_0_4px_10px_rgba(0,0,0,0.09)] lg:shadow-none`}
+            >
+              <div className="flex flex-col gap-4">
+                <AnalogVuMeter
+                  getMeterLevel={getMeterLevel}
+                  mode={engineState.mode}
+                  isMicLive={engineState.isMicLive}
+                  onRequestMic={handleCheckMic}
+                />
+
+                {/* Mechanical Drum-Style Tape Counter */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-semibold tracking-[0.08em] uppercase whitespace-nowrap text-[#28303b]">
+                    Tape Counter / Status
+                  </span>
+                  <div className="aluminum-well rounded-lg px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className="drum-counter-bezel rounded-[4px] p-1 inline-flex items-center gap-[2px]"
+                        aria-label={`Tape position ${formatTime(engineState.position)}`}
+                      >
+                        {formatTime(engineState.position)
+                          .split('')
+                          .map((char, idx) =>
+                            char === ':' ? (
+                              <span
+                                key={`sep-${idx}`}
+                                className="px-0.5 font-mono text-xl sm:text-2xl font-bold text-[#c8cfd8] leading-none"
+                              >
+                                :
+                              </span>
+                            ) : (
+                              <span
+                                key={`d-${idx}`}
+                                className="drum-digit w-7 sm:w-8 h-9 sm:h-10 rounded-[2px] flex items-center justify-center font-mono tabular-nums text-2xl sm:text-[26px] font-semibold leading-none"
+                              >
+                                {char}
+                              </span>
+                            )
+                          )}
+                      </div>
+                      <span className="text-[14px] font-mono tabular-nums font-semibold text-[#2b323d] whitespace-nowrap">
+                        / {formatTime(engineState.duration)}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span
+                        className={`inline-flex items-center text-[11px] font-semibold tracking-[0.06em] uppercase px-2 py-1 rounded ${
+                          isRecording
+                            ? 'bg-[#c4362c] text-white'
+                            : engineState.mode === 'playing'
+                              ? 'bg-[#e89820] text-[#1a150b]'
+                              : 'bg-[#2a313b] text-slate-100'
+                        }`}
+                      >
+                        {statusText}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div className="machined-seam-h w-full" aria-hidden="true" />
+              <div className="machined-seam-h w-full" aria-hidden="true" />
 
-            {/* Matching Realistic Vertical Faders */}
-            <div className="flex items-start justify-around gap-4 pt-1">
-              <FaderSlider
-                id="speaker-volume"
-                label="Speaker Vol"
-                value={settings.speakerVolume}
-                min={0}
-                max={1}
-                step={0.01}
-                onChange={(val) => updateSettings({ speakerVolume: val, isMuted: false })}
-                isMuted={settings.isMuted}
-                isAutoMuted={isRecording}
-                onToggleMute={() => updateSettings({ isMuted: !settings.isMuted })}
-              />
+              {/* Matching Realistic Vertical Faders */}
+              <div className="flex items-start justify-around gap-4 pt-1">
+                <FaderSlider
+                  id="speaker-volume"
+                  label="Speaker Vol"
+                  value={settings.speakerVolume}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  onChange={(val) => updateSettings({ speakerVolume: val, isMuted: false })}
+                  isMuted={settings.isMuted}
+                  isAutoMuted={isRecording}
+                  onToggleMute={() => updateSettings({ isMuted: !settings.isMuted })}
+                />
 
-              <div className="machined-seam-v self-stretch my-2" aria-hidden="true" />
+                <div className="machined-seam-v self-stretch my-2" aria-hidden="true" />
 
-              <FaderSlider
-                id="mic-volume"
-                label="Mic Vol"
-                value={settings.micVolume}
-                min={0}
-                max={1.5}
-                step={0.01}
-                detentValue={1}
-                onChange={(val) => updateSettings({ micVolume: val })}
-              />
+                <FaderSlider
+                  id="mic-volume"
+                  label="Mic Vol"
+                  value={settings.micVolume}
+                  min={0}
+                  max={1.5}
+                  step={0.01}
+                  detentValue={1}
+                  onDetentEnter={handleMicDetent}
+                  onChange={(val) => updateSettings({ micVolume: val })}
+                />
+              </div>
             </div>
           </div>
 
           {/* Continuous vertical machined parting seam */}
-          <div className="hidden lg:block machined-seam-v h-full" aria-hidden="true" />
+          <div className="order-2 hidden lg:block machined-seam-v h-full" aria-hidden="true" />
 
           {/* RIGHT BAY: Flush Cassette Door (with toggleable window waveform), Take Controls & Tall Piano-Key Transport */}
-          <div className="p-5 sm:p-6 flex flex-col gap-6 justify-between">
+          <div className="order-1 lg:order-3 p-4 sm:p-6 flex flex-col gap-5 sm:gap-6 justify-between">
             <div className="flex flex-col gap-4">
               <CassetteDeck
                 mode={engineState.mode}
                 isPaused={engineState.isPaused}
+                shuttleSpeed={engineState.shuttleSpeed}
                 position={engineState.position}
                 duration={engineState.duration}
                 showWaveform={settings.showWaveform}
                 onToggleWaveform={() =>
                   updateSettings({ showWaveform: !settings.showWaveform })
                 }
-                peaks={engineState.waveformPeaks}
+                getWindowPeaks={getWindowPeaks}
+                waveformVersion={engineState.waveformVersion}
                 lastTakeStart={engineState.lastTakeStart}
+                takeMarkers={engineState.takeMarkers}
+                pageFocusToken={pageFocusToken}
                 onSeek={handleSeek}
               />
 
-              {/* Take navigation & undo/redo controls seated directly below the cassette door */}
-              <div className="flex flex-wrap items-center justify-end gap-2.5 sm:gap-3">
+              {/* Take navigation & undo/redo controls: TAKE   Prev   Next   Undo   Redo (icon-only below sm so buttons stay on one row) */}
+              <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2.5">
+                <span className="text-xs font-semibold tracking-[0.12em] uppercase text-[#1e232a] whitespace-nowrap leading-5 mr-0.5 sm:mr-1">
+                  Take
+                </span>
+
                 <button
                   type="button"
-                  onClick={handleGoToLastTake}
-                  disabled={engineState.lastTakeStart === null}
+                  onClick={handlePrevTake}
+                  disabled={!canGoPrevTake}
+                  aria-label="Previous take"
                   title={
-                    engineState.lastTakeStart !== null
-                      ? `Cue tape back to where the last take started (${formatTime(engineState.lastTakeStart)})`
-                      : 'No previous take to jump to yet'
+                    canGoPrevTake
+                      ? `Previous take (currently at ${currentTakeNumber} of ${totalTakes})`
+                      : totalTakes === 0
+                        ? 'No take markers yet'
+                        : 'Already at the first take'
                   }
-                  className="deck-action-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <SkipBack className="w-4 h-4 shrink-0" />
-                  <span>Go to last take</span>
+                  <span className="hidden sm:inline">Prev</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNextTake}
+                  disabled={!canGoNextTake}
+                  aria-label="Next take"
+                  title={
+                    canGoNextTake
+                      ? `Next take (currently at ${currentTakeNumber} of ${totalTakes})`
+                      : totalTakes === 0
+                        ? 'No take markers yet'
+                        : 'Already at the last take'
+                  }
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <span className="hidden sm:inline">Next</span>
+                  <SkipForward className="w-4 h-4 shrink-0" />
                 </button>
 
                 <button
                   type="button"
                   onClick={handleUndo}
-                  disabled={!engineState.canUndo}
+                  disabled={!canUndoCurrentTake}
+                  aria-label="Undo take"
                   title={
-                    engineState.undoTargetPosition !== null
-                      ? `Restore previous recording and cue back to ${formatTime(engineState.undoTargetPosition)} (Ctrl+Z)`
-                      : 'Restore previous recording and cue back to where the last take started (Ctrl+Z)'
+                    canUndoCurrentTake
+                      ? `Undo take ${currentTakeNumber} (${engineState.undoCount}/${MAX_UNDO_STEPS} steps) — Ctrl+Z`
+                      : currentTakeNumber > 0
+                        ? `Take ${currentTakeNumber} is outside the 10-step undo history`
+                        : 'No takes to undo yet (Ctrl+Z)'
                   }
-                  className="deck-action-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Undo2 className="w-4 h-4 shrink-0" />
-                  <span>Undo Last Take</span>
+                  <span className="hidden sm:inline">Undo</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleRedo}
                   disabled={!engineState.canRedo}
-                  title="Restore the take you just undid (Ctrl+Y or Ctrl+Shift+Z)"
-                  className="deck-action-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  aria-label="Redo take"
+                  title={
+                    engineState.canRedo
+                      ? `Redo take (${engineState.redoCount} available) — Ctrl+Y or Ctrl+Shift+Z`
+                      : 'Nothing to redo (Ctrl+Y or Ctrl+Shift+Z)'
+                  }
+                  className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Redo2 className="w-4 h-4 shrink-0" />
-                  <span>Redo</span>
+                  <span className="hidden sm:inline">Redo</span>
                 </button>
               </div>
             </div>
@@ -757,6 +1068,7 @@ export default function App() {
               <TransportControls
                 mode={engineState.mode}
                 isPaused={engineState.isPaused}
+                shuttleSpeed={engineState.shuttleSpeed}
                 hasAudio={engineState.hasAudio}
                 position={engineState.position}
                 duration={engineState.duration}

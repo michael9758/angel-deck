@@ -1,4 +1,9 @@
-import type { AudioSettings, RedoEntry, SavedTapeRecord, UndoEntry } from '../types';
+import type {
+  AudioSettings,
+  SavedTapeRecord,
+  SerializedSliceUndoEntry,
+  SliceUndoEntry,
+} from '../types';
 
 const DB_NAME = 'silver-deck-recorder';
 const DB_VERSION = 1;
@@ -29,14 +34,44 @@ function cloneToArrayBuffer(arr: Float32Array): ArrayBuffer {
   return copy.buffer;
 }
 
+function serializeStack(stack: SliceUndoEntry[]): SerializedSliceUndoEntry[] {
+  return stack.map((entry) => ({
+    startSample: entry.startSample,
+    patchBuffer: cloneToArrayBuffer(entry.patchSamples),
+    replacedLength: entry.replacedLength,
+    prevPosition: entry.prevPosition,
+    nextPosition: entry.nextPosition,
+    prevMarkers: [...entry.prevMarkers],
+    nextMarkers: [...entry.nextMarkers],
+    prevLastTakeStart: entry.prevLastTakeStart,
+    nextLastTakeStart: entry.nextLastTakeStart,
+  }));
+}
+
+function deserializeStack(raw: SerializedSliceUndoEntry[] | undefined): SliceUndoEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((entry) => ({
+    startSample: entry.startSample,
+    patchSamples: new Float32Array(entry.patchBuffer),
+    replacedLength: entry.replacedLength,
+    prevPosition: Number.isFinite(entry.prevPosition) ? entry.prevPosition : 0,
+    nextPosition: Number.isFinite(entry.nextPosition) ? entry.nextPosition : 0,
+    prevMarkers: Array.isArray(entry.prevMarkers) ? entry.prevMarkers : [],
+    nextMarkers: Array.isArray(entry.nextMarkers) ? entry.nextMarkers : [],
+    prevLastTakeStart: entry.prevLastTakeStart ?? null,
+    nextLastTakeStart: entry.nextLastTakeStart ?? null,
+  }));
+}
+
 export async function saveTapeToIndexedDB(params: {
   title: string;
   sampleRate: number;
   samples: Float32Array;
   position: number;
   lastTakeStart: number | null;
-  undoEntry: UndoEntry | null;
-  redoEntry: RedoEntry | null;
+  takeMarkers: number[];
+  undoStack: SliceUndoEntry[];
+  redoStack: SliceUndoEntry[];
   settings: AudioSettings;
 }): Promise<void> {
   const db = await openDatabase();
@@ -47,19 +82,9 @@ export async function saveTapeToIndexedDB(params: {
     pcmBuffer: cloneToArrayBuffer(params.samples),
     position: params.position,
     lastTakeStart: params.lastTakeStart,
-    undoEntry: params.undoEntry
-      ? {
-          previousBuffer: cloneToArrayBuffer(params.undoEntry.previousSamples),
-          takeStartPosition: params.undoEntry.takeStartPosition,
-          takeEndPosition: params.undoEntry.takeEndPosition,
-        }
-      : null,
-    redoEntry: params.redoEntry
-      ? {
-          nextBuffer: cloneToArrayBuffer(params.redoEntry.nextSamples),
-          endPosition: params.redoEntry.endPosition,
-        }
-      : null,
+    takeMarkers: [...params.takeMarkers],
+    undoStack: serializeStack(params.undoStack),
+    redoStack: serializeStack(params.redoStack),
     settings: params.settings,
     updatedAt: Date.now(),
   };
@@ -84,8 +109,9 @@ export interface LoadedLocalTape {
   samples: Float32Array;
   position: number;
   lastTakeStart: number | null;
-  undoEntry: UndoEntry | null;
-  redoEntry: RedoEntry | null;
+  takeMarkers: number[];
+  undoStack: SliceUndoEntry[];
+  redoStack: SliceUndoEntry[];
   settings: AudioSettings;
   updatedAt: number;
 }
@@ -103,25 +129,20 @@ export async function loadTapeFromIndexedDB(): Promise<LoadedLocalTape | null> {
           resolve(null);
           return;
         }
+        const markers = Array.isArray(record.takeMarkers)
+          ? record.takeMarkers.filter((m) => Number.isFinite(m) && m >= 0)
+          : record.lastTakeStart !== null && Number.isFinite(record.lastTakeStart)
+            ? [record.lastTakeStart]
+            : [];
         resolve({
           title: record.title || 'Untitled Recording',
           sampleRate: record.sampleRate || 48000,
           samples: new Float32Array(record.pcmBuffer),
           position: Number.isFinite(record.position) ? record.position : 0,
           lastTakeStart: record.lastTakeStart ?? null,
-          undoEntry: record.undoEntry
-            ? {
-                previousSamples: new Float32Array(record.undoEntry.previousBuffer),
-                takeStartPosition: record.undoEntry.takeStartPosition,
-                takeEndPosition: record.undoEntry.takeEndPosition,
-              }
-            : null,
-          redoEntry: record.redoEntry
-            ? {
-                nextSamples: new Float32Array(record.redoEntry.nextBuffer),
-                endPosition: record.redoEntry.endPosition,
-              }
-            : null,
+          takeMarkers: markers,
+          undoStack: deserializeStack(record.undoStack),
+          redoStack: deserializeStack(record.redoStack),
           settings: record.settings,
           updatedAt: record.updatedAt,
         });
