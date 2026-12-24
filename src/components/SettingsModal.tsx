@@ -21,24 +21,24 @@ function SettingToggle({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-3.5 border-b border-black/10 last:border-b-0">
-      <div className="flex flex-col gap-0.5">
-        <span className="text-sm font-semibold text-[#1b2028]">{label}</span>
-        <span className="text-xs text-[#4b5461] leading-relaxed">{description}</span>
-      </div>
+    <div className="flex items-start gap-3.5 py-3.5 border-b border-black/10 last:border-b-0">
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className="deck-toggle-track relative shrink-0 w-12 h-7 rounded-full cursor-pointer bg-[#949eab]"
+        className="deck-toggle-track relative shrink-0 w-10 h-5 rounded-full cursor-pointer bg-[#949eab] mt-0.5"
       >
         <span
-          className={`deck-toggle-knob absolute top-1 left-1 w-5 h-5 rounded-full transition-transform ${
+          className={`deck-toggle-knob absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-transform ${
             checked ? 'translate-x-5' : 'translate-x-0'
           }`}
         />
       </button>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-sm font-semibold text-[#1b2028]">{label}</span>
+        <span className="text-xs text-[#4b5461] leading-relaxed">{description}</span>
+      </div>
     </div>
   );
 }
