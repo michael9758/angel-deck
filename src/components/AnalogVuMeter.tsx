@@ -12,17 +12,34 @@ const MIN_ANGLE = -46; // -20 dB resting left
 const MAX_ANGLE = 44; // +3 dB full right
 
 // Standard VU scale marks mapped along -46° .. +44°
+// subdivisions = number of equal intervals to the next major mark
 const SCALE_MARKS = [
-  { db: -20, label: '20', angle: -46, red: false },
-  { db: -10, label: '10', angle: -27, red: false },
-  { db: -7, label: '7', angle: -17, red: false },
-  { db: -5, label: '5', angle: -8, red: false },
-  { db: -3, label: '3', angle: 2, red: false },
-  { db: 0, label: '0', angle: 18, red: false },
-  { db: 1, label: '1', angle: 27, red: true },
-  { db: 2, label: '2', angle: 36, red: true },
-  { db: 3, label: '3', angle: 44, red: true },
+  { db: -20, label: '20', angle: -46, red: false, subdivisions: 4 },
+  { db: -10, label: '10', angle: -27, red: false, subdivisions: 3 },
+  { db: -7, label: '7', angle: -17, red: false, subdivisions: 2 },
+  { db: -5, label: '5', angle: -8, red: false, subdivisions: 2 },
+  { db: -3, label: '3', angle: 2, red: false, subdivisions: 3 },
+  { db: 0, label: '0', angle: 18, red: false, subdivisions: 2 },
+  { db: 1, label: '1', angle: 27, red: true, subdivisions: 2 },
+  { db: 2, label: '2', angle: 36, red: true, subdivisions: 2 },
+  { db: 3, label: '3', angle: 44, red: true, subdivisions: 0 },
 ];
+
+const MINOR_TICKS = SCALE_MARKS.flatMap((mark, idx) => {
+  const next = SCALE_MARKS[idx + 1];
+  if (!next || mark.subdivisions < 2) return [];
+  const ticks: { key: string; angle: number; isRed: boolean }[] = [];
+  for (let step = 1; step < mark.subdivisions; step++) {
+    const t = step / mark.subdivisions;
+    const angle = mark.angle + t * (next.angle - mark.angle);
+    ticks.push({
+      key: `${mark.db}-${step}`,
+      angle,
+      isRed: mark.angle >= 18,
+    });
+  }
+  return ticks;
+});
 
 function rmsToAngle(rms: number): number {
   if (rms <= 0.0001) return MIN_ANGLE;
@@ -237,22 +254,21 @@ export const AnalogVuMeter = memo(function AnalogVuMeter({
             opacity="0.92"
           />
 
-          {/* Fine minor ticks across arc */}
-          {Array.from({ length: 24 }).map((_, i) => {
-            const angle = MIN_ANGLE + (i / 23) * (MAX_ANGLE - MIN_ANGLE);
-            const rad = ((angle - 90) * Math.PI) / 180;
-            const isRed = angle >= 18;
+          {/* Fine minor ticks aligned strictly between major dB marks */}
+          {MINOR_TICKS.map((tick) => {
+            const rad = ((tick.angle - 90) * Math.PI) / 180;
             const r1 = 104;
-            const r2 = i % 2 === 0 ? 112 : 109;
+            const r2 = 111;
             return (
               <line
-                key={i}
+                key={tick.key}
                 x1={160 + Math.cos(rad) * r1}
                 y1={158 + Math.sin(rad) * r1}
                 x2={160 + Math.cos(rad) * r2}
                 y2={158 + Math.sin(rad) * r2}
-                stroke={isRed ? '#a81818' : '#2a1f10'}
-                strokeWidth={i % 2 === 0 ? 1.5 : 1}
+                stroke={tick.isRed ? '#a81818' : '#2a1f10'}
+                strokeWidth="1.25"
+                strokeLinecap="round"
                 opacity="0.78"
               />
             );
