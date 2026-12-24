@@ -87,6 +87,7 @@ export default function App() {
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hydratedRef = useRef(false);
   const pendingSaveAudioRef = useRef(false);
+  const pendingSaveToastRef = useRef(false);
 
   const [engineState, setEngineState] = useState<TapeEngineState>(INITIAL_ENGINE_STATE);
   const [title, setTitle] = useState('Untitled Recording');
@@ -96,7 +97,6 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [metersOpen, setMetersOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [autoSaveNote, setAutoSaveNote] = useState<string | null>(null);
   const [pageFocusToken, setPageFocusToken] = useState(0);
 
   const titleRef = useRef(title);
@@ -113,48 +113,58 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
-  const scheduleAutoSave = useCallback((includeAudio = false) => {
-    if (!hydratedRef.current || !engineRef.current) return;
-    if (includeAudio) {
-      pendingSaveAudioRef.current = true;
-    }
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-
-    saveTimerRef.current = setTimeout(async () => {
-      const engine = engineRef.current;
-      if (!engine) return;
-      const shouldWriteAudio = pendingSaveAudioRef.current;
-      pendingSaveAudioRef.current = false;
-      const raw = engine.getRawAudio();
-      try {
-        if (shouldWriteAudio) {
-          await saveTapeToIndexedDB({
-            title: titleRef.current,
-            sampleRate: raw.sampleRate,
-            samples: raw.samples,
-            position: raw.position,
-            lastTakeStart: raw.lastTakeStart,
-            takeMarkers: raw.takeMarkers,
-            undoStack: raw.undoStack,
-            redoStack: raw.redoStack,
-            settings: settingsRef.current,
-          });
-        } else {
-          await saveTapeMetaToIndexedDB({
-            title: titleRef.current,
-            sampleRate: raw.sampleRate,
-            position: raw.position,
-            lastTakeStart: raw.lastTakeStart,
-            takeMarkers: raw.takeMarkers,
-            settings: settingsRef.current,
-          });
-        }
-        setAutoSaveNote('Saved locally');
-      } catch {
-        setAutoSaveNote(null);
+  const scheduleAutoSave = useCallback(
+    (includeAudio = false, notify = false) => {
+      if (!hydratedRef.current || !engineRef.current) return;
+      if (includeAudio) {
+        pendingSaveAudioRef.current = true;
       }
-    }, 350);
-  }, []);
+      if (notify) {
+        pendingSaveToastRef.current = true;
+      }
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+
+      saveTimerRef.current = setTimeout(async () => {
+        const engine = engineRef.current;
+        if (!engine) return;
+        const shouldWriteAudio = pendingSaveAudioRef.current;
+        const shouldNotify = pendingSaveToastRef.current;
+        pendingSaveAudioRef.current = false;
+        pendingSaveToastRef.current = false;
+        const raw = engine.getRawAudio();
+        try {
+          if (shouldWriteAudio) {
+            await saveTapeToIndexedDB({
+              title: titleRef.current,
+              sampleRate: raw.sampleRate,
+              samples: raw.samples,
+              position: raw.position,
+              lastTakeStart: raw.lastTakeStart,
+              takeMarkers: raw.takeMarkers,
+              undoStack: raw.undoStack,
+              redoStack: raw.redoStack,
+              settings: settingsRef.current,
+            });
+          } else {
+            await saveTapeMetaToIndexedDB({
+              title: titleRef.current,
+              sampleRate: raw.sampleRate,
+              position: raw.position,
+              lastTakeStart: raw.lastTakeStart,
+              takeMarkers: raw.takeMarkers,
+              settings: settingsRef.current,
+            });
+          }
+          if (shouldNotify) {
+            showToast('Saved locally');
+          }
+        } catch {
+          // Ignore storage quota / private browsing errors silently
+        }
+      }, 350);
+    },
+    [showToast]
+  );
 
   // Initialize TapeEngine and restore any auto-saved session from IndexedDB
   useEffect(() => {
@@ -164,7 +174,7 @@ export default function App() {
     const unsubscribe = engine.subscribe((nextState, reason) => {
       setEngineState(nextState);
       if (reason && ['recorded', 'undo', 'redo', 'loaded', 'cleared'].includes(reason)) {
-        scheduleAutoSave(true);
+        scheduleAutoSave(true, reason === 'recorded');
       } else if (reason && ['stop', 'ended'].includes(reason)) {
         scheduleAutoSave(false);
       }
@@ -191,7 +201,7 @@ export default function App() {
         });
         setPageFocusToken((t) => t + 1);
         if (saved.samples.length > 0) {
-          setAutoSaveNote('Restored last session');
+          showToast('Restored last session');
         }
       } else {
         await engine.applySettings(DEFAULT_SETTINGS);
@@ -206,7 +216,7 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, [scheduleAutoSave]);
+  }, [scheduleAutoSave, showToast]);
 
   // Keep engine synced whenever settings change
   const updateSettings = useCallback(
@@ -419,7 +429,6 @@ export default function App() {
     setPageFocusToken((t) => t + 1);
     setTitle('Untitled Recording');
     await clearTapeFromIndexedDB();
-    setAutoSaveNote('Blank tape ready');
     showToast('Ready for a fresh recording');
   }, [showToast]);
 
@@ -612,19 +621,14 @@ export default function App() {
       <main className="relative w-full max-w-[1080px] rounded-[18px] brushed-aluminum overflow-hidden flex flex-col">
         {/* Top Fascia Bar: Brand + Editable Title + Actions (desktop) or Hamburger Menu (narrower viewports) */}
         <header className="px-4 py-3.5 sm:px-7 sm:py-4.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="flex items-center gap-2.5 shrink-0">
-              <span className="text-[18.5px] leading-none font-bold tracking-[0.14em] uppercase text-[#c4362c] whitespace-nowrap">
-                Angel Deck
-              </span>
-              {autoSaveNote && (
-                <span className="text-xs text-[#535d6c] whitespace-nowrap hidden xl:inline">
-                  · {autoSaveNote}
-                </span>
-              )}
-            </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="text-[23.125px] leading-none font-bold tracking-[0.14em] uppercase text-[#c4362c] whitespace-nowrap">
+              Angel Deck
+            </span>
+          </div>
 
-            {/* Desktop inline title input */}
+          {/* Desktop inline title input & action buttons */}
+          <div className="hidden lg:flex flex-nowrap items-center justify-end gap-2 min-w-0 flex-1">
             <input
               type="text"
               value={title}
@@ -632,12 +636,9 @@ export default function App() {
               aria-label="Recording title"
               placeholder="Untitled Recording"
               maxLength={80}
-              className="hidden lg:block w-full min-w-[140px] max-w-sm bg-white/55 hover:bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base sm:text-lg px-3 py-1.5 rounded-md border border-black/18 shadow-inner transition-colors"
+              className="w-[288px] min-w-[140px] max-w-full mr-1 bg-white/55 hover:bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base sm:text-lg px-3 py-1.5 rounded-md border border-black/18 shadow-inner transition-colors"
             />
-          </div>
 
-          {/* Desktop inline action buttons */}
-          <div className="hidden lg:flex flex-nowrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleSaveProject}
