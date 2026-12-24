@@ -25,8 +25,7 @@ A retro styled, brushed aluminum single-track audio recorder that runs directly 
 | `Ctrl+Z` / `Cmd+Z` | Undo last take |
 | `Ctrl+Y` / `Cmd+Shift+Z` | Redo |
 | `M` | Mute / Unmute speaker (when not recording) |
-| `↑` / `↓` | Adjust speaker volume |
-| `Shift` + `↑` / `↓` | Adjust microphone volume |
+| `↑` / `↓` | Next / Previous take |
 
 ## Getting Started
 

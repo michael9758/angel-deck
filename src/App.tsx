@@ -482,7 +482,10 @@ export default function App() {
       const state = engine.getState();
 
       // Ignore key repeats on toggles and multi-tap speed cycling
-      if (e.repeat && [' ', 'p', 'r', 's', 'm', 'arrowleft', 'arrowright'].includes(lower)) {
+      if (
+        e.repeat &&
+        [' ', 'p', 'r', 's', 'm', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(lower)
+      ) {
         e.preventDefault();
         return;
       }
@@ -531,23 +534,11 @@ export default function App() {
           break;
         case 'arrowup':
           e.preventDefault();
-          if (e.shiftKey) {
-            const nextMic = Math.min(1.5, Number((settingsRef.current.micVolume + 0.05).toFixed(2)));
-            updateSettings({ micVolume: nextMic });
-          } else {
-            const nextSpk = Math.min(1, Number((settingsRef.current.speakerVolume + 0.05).toFixed(2)));
-            updateSettings({ speakerVolume: nextSpk, isMuted: false });
-          }
+          handleNextTake();
           break;
         case 'arrowdown':
           e.preventDefault();
-          if (e.shiftKey) {
-            const nextMic = Math.max(0, Number((settingsRef.current.micVolume - 0.05).toFixed(2)));
-            updateSettings({ micVolume: nextMic });
-          } else {
-            const nextSpk = Math.max(0, Number((settingsRef.current.speakerVolume - 0.05).toFixed(2)));
-            updateSettings({ speakerVolume: nextSpk });
-          }
+          handlePrevTake();
           break;
       }
     };
@@ -566,6 +557,8 @@ export default function App() {
     handleFastForward,
     handleUndo,
     handleRedo,
+    handleNextTake,
+    handlePrevTake,
     updateSettings,
     showToast,
   ]);
@@ -1042,11 +1035,11 @@ export default function App() {
                   title={
                     canGoPrevTake
                       ? currentTakeNumber > 1
-                        ? `Previous take (currently at ${currentTakeNumber} of ${totalTakes})`
-                        : 'Jump to start of recording (00:00)'
+                        ? `Previous take (currently at ${currentTakeNumber} of ${totalTakes}) — ↓`
+                        : 'Jump to start of recording (00:00) — ↓'
                       : engineState.hasAudio || totalTakes > 0
-                        ? 'Already at the start of the recording'
-                        : 'No recording yet'
+                        ? 'Already at the start of the recording (↓)'
+                        : 'No recording yet (↓)'
                   }
                   className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
@@ -1062,11 +1055,11 @@ export default function App() {
                   title={
                     canGoNextTake
                       ? totalTakes > 0 && currentTakeNumber < totalTakes
-                        ? `Next take (currently at ${currentTakeNumber} of ${totalTakes})`
-                        : `Jump to end of recording (${formatTime(engineState.duration)})`
+                        ? `Next take (currently at ${currentTakeNumber} of ${totalTakes}) — ↑`
+                        : `Jump to end of recording (${formatTime(engineState.duration)}) — ↑`
                       : engineState.hasAudio || totalTakes > 0
-                        ? 'Already at the end of the recording'
-                        : 'No recording yet'
+                        ? 'Already at the end of the recording (↑)'
+                        : 'No recording yet (↑)'
                   }
                   className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >

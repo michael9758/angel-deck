@@ -55,8 +55,7 @@ const SHORTCUTS = [
   { keys: 'Ctrl + Z', desc: 'Undo take (up to 10 steps)' },
   { keys: 'Ctrl + Y', desc: 'Redo take' },
   { keys: 'M', desc: 'Mute / Unmute speaker' },
-  { keys: '↑ / ↓', desc: 'Speaker volume' },
-  { keys: 'Shift + ↑ / ↓', desc: 'Mic volume' },
+  { keys: '↑ / ↓', desc: 'Next / Previous take' },
 ];
 
 export function SettingsModal({

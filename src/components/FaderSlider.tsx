@@ -1,5 +1,4 @@
 import { memo, useRef } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
 
 interface FaderSliderProps {
   id: string;
@@ -119,30 +118,50 @@ export const FaderSlider = memo(function FaderSlider({
 
   return (
     <div className="flex flex-col items-center gap-2 select-none">
-      {/* Top action slot (Mute button sits cleanly above the % readout; keeps both sliders on exact horizontal baselines) */}
-      <div className="h-8 flex items-center justify-center">
+      {/* Top action slot (MUTE label above green LED + plain toggle switch; keeps both sliders on exact horizontal baselines) */}
+      <div className="h-10 flex flex-col items-center justify-end gap-1.5">
         {onToggleMute && (
-          <button
-            type="button"
-            onClick={onToggleMute}
-            disabled={isAutoMuted}
-            aria-pressed={isEffectivelyMuted}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-55 disabled:cursor-not-allowed ${
-              isEffectivelyMuted
-                ? 'bg-[#c4362c] text-white hover:bg-[#ad2f26] disabled:hover:bg-[#c4362c]'
-                : 'deck-action-btn text-[#1e232a]'
-            }`}
-            title={
-              isAutoMuted
-                ? 'Speaker stays muted while recording to prevent feedback'
-                : isMuted
-                  ? 'Unmute speaker output (M)'
-                  : 'Mute speaker output (M)'
-            }
-          >
-            {isEffectivelyMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            <span>{isEffectivelyMuted ? 'Unmute' : 'Mute'}</span>
-          </button>
+          <>
+            <span className="text-[11px] font-semibold tracking-[0.12em] uppercase text-[#1e232a] leading-none whitespace-nowrap">
+              Mute
+            </span>
+            <div className="inline-flex items-center gap-2">
+              <div
+                className="jewel-bezel w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full flex items-center justify-center shrink-0"
+                aria-hidden="true"
+              >
+                <span
+                  className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full transition-all duration-150 ${
+                    isEffectivelyMuted ? 'green-lamp-on' : 'green-lamp-off'
+                  }`}
+                />
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isEffectivelyMuted}
+                aria-label="Mute speaker output"
+                onClick={onToggleMute}
+                disabled={isAutoMuted}
+                title={
+                  isAutoMuted
+                    ? 'Speaker stays muted while recording to prevent feedback'
+                    : isMuted
+                      ? 'Unmute speaker output (M)'
+                      : 'Mute speaker output (M)'
+                }
+                className={`relative w-10 h-5 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
+                  isEffectivelyMuted ? 'bg-[#1d2229]' : 'bg-[#949eab]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                    isEffectivelyMuted ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          </>
         )}
       </div>
 
@@ -220,35 +239,6 @@ export const FaderSlider = memo(function FaderSlider({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onDoubleClick={handleDoubleClick}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
-                e.preventDefault();
-                const stepUp = Math.min(max, Number((value + 0.05).toFixed(2)));
-                if (
-                  detentValue !== undefined &&
-                  !wasAtDetentRef.current &&
-                  value < detentValue &&
-                  stepUp >= detentValue
-                ) {
-                  commitValue(detentValue, true);
-                } else {
-                  commitValue(stepUp, detentValue !== undefined && Math.abs(stepUp - detentValue) < 0.005);
-                }
-              } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
-                e.preventDefault();
-                const stepDown = Math.max(min, Number((value - 0.05).toFixed(2)));
-                if (
-                  detentValue !== undefined &&
-                  !wasAtDetentRef.current &&
-                  value > detentValue &&
-                  stepDown <= detentValue
-                ) {
-                  commitValue(detentValue, true);
-                } else {
-                  commitValue(stepDown, detentValue !== undefined && Math.abs(stepDown - detentValue) < 0.005);
-                }
-              }
-            }}
             title={
               detentValue !== undefined
                 ? `Double-click to snap to ${Math.round(detentValue * 100)}%`
