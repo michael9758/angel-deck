@@ -142,8 +142,11 @@ export class TapeEngine {
   private silentSink: GainNode | null = null;
   private workletLoaded = false;
 
-  // Playback graph
+  // Playback graph (caches one AudioBuffer until pcmSamples reference changes)
   private playbackSource: AudioBufferSourceNode | null = null;
+  private cachedPlaybackBuffer: AudioBuffer | null = null;
+  private cachedPlaybackSamplesRef: Float32Array | null = null;
+  private cachedPlaybackRate = 0;
   private speakerGain: GainNode | null = null;
   private playbackAnalyser: AnalyserNode | null = null;
   private playStartedAtCtxTime = 0;
@@ -832,8 +835,18 @@ export class TapeEngine {
     if (!this.speakerGain || this.pcmSamples.length === 0) return;
 
     this.stopPlaybackSource();
-    const buffer = ctx.createBuffer(1, this.pcmSamples.length, this.sampleRate);
-    buffer.getChannelData(0).set(this.pcmSamples);
+    if (
+      !this.cachedPlaybackBuffer ||
+      this.cachedPlaybackSamplesRef !== this.pcmSamples ||
+      this.cachedPlaybackRate !== this.sampleRate
+    ) {
+      const created = ctx.createBuffer(1, this.pcmSamples.length, this.sampleRate);
+      created.getChannelData(0).set(this.pcmSamples);
+      this.cachedPlaybackBuffer = created;
+      this.cachedPlaybackSamplesRef = this.pcmSamples;
+      this.cachedPlaybackRate = this.sampleRate;
+    }
+    const buffer = this.cachedPlaybackBuffer;
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
@@ -1011,8 +1024,12 @@ export class TapeEngine {
       this.startShuttleSound('rew', this.shuttleSpeed);
     }
 
+    let lastShuttleAt = performance.now();
     this.shuttleTimer = setInterval(() => {
-      const step = (BASE_SHUTTLE_SPEED * this.shuttleSpeed) / 50;
+      const now = performance.now();
+      const dt = Math.min(0.15, Math.max(0.005, (now - lastShuttleAt) / 1000));
+      lastShuttleAt = now;
+      const step = BASE_SHUTTLE_SPEED * this.shuttleSpeed * dt;
       const next = this.position - step;
       if (next <= 0) {
         this.position = 0;
@@ -1026,7 +1043,7 @@ export class TapeEngine {
         this.position = next;
         this.emit('tick');
       }
-    }, 20);
+    }, 50);
     this.emit('rew');
   }
 
@@ -1062,9 +1079,13 @@ export class TapeEngine {
       this.startShuttleSound('ffwd', this.shuttleSpeed);
     }
 
+    let lastShuttleAt = performance.now();
     this.shuttleTimer = setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(0.15, Math.max(0.005, (now - lastShuttleAt) / 1000));
+      lastShuttleAt = now;
       const maxDur = this.getDuration();
-      const step = (BASE_SHUTTLE_SPEED * this.shuttleSpeed) / 50;
+      const step = BASE_SHUTTLE_SPEED * this.shuttleSpeed * dt;
       const next = this.position + step;
       if (next >= maxDur) {
         this.position = maxDur;
@@ -1078,7 +1099,7 @@ export class TapeEngine {
         this.position = next;
         this.emit('tick');
       }
-    }, 20);
+    }, 50);
     this.emit('ffwd');
   }
 
@@ -1448,6 +1469,8 @@ export class TapeEngine {
     this.isPaused = false;
     this.shuttleSpeed = 1;
     this.pcmSamples = new Float32Array(0);
+    this.cachedPlaybackBuffer = null;
+    this.cachedPlaybackSamplesRef = null;
     this.position = 0;
     this.lastTakeStart = null;
     this.takeMarkers = [];
@@ -1494,6 +1517,8 @@ export class TapeEngine {
     this.clearPostRecordClickTimer();
     this.shuttleSound.stopImmediate();
     this.haltCurrentMode(false);
+    this.cachedPlaybackBuffer = null;
+    this.cachedPlaybackSamplesRef = null;
     this.releaseMicStream();
     if (this.ctx) {
       void this.ctx.close();

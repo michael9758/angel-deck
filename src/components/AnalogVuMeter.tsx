@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { MeterReading, TransportMode } from '../types';
 
 interface AnalogVuMeterProps {
@@ -40,12 +40,13 @@ function rmsToAngle(rms: number): number {
   return MIN_ANGLE + curved * (MAX_ANGLE - MIN_ANGLE);
 }
 
-export function AnalogVuMeter({
+export const AnalogVuMeter = memo(function AnalogVuMeter({
   getMeterLevel,
   mode,
   isMicLive,
   onRequestMic,
 }: AnalogVuMeterProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const needleRef = useRef<SVGGElement | null>(null);
   const shadowNeedleRef = useRef<SVGGElement | null>(null);
   const peakLampRef = useRef<HTMLDivElement | null>(null);
@@ -56,14 +57,30 @@ export function AnalogVuMeter({
   const lastSourceRef = useRef<'mic' | 'playback' | 'none'>('none');
 
   useEffect(() => {
+    const el = rootRef.current;
     let rafId = 0;
     let lastTime = performance.now();
+    let isIntersecting = true;
 
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+    const canRun = () => isIntersecting && !document.hidden;
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const tick = (now: number) => {
+      if (!canRun()) {
+        rafId = 0;
+        return;
+      }
+
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
@@ -107,15 +124,46 @@ export function AnalogVuMeter({
       rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const startLoop = () => {
+      if (rafId || !canRun()) return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onVisibility = () => {
+      if (canRun()) startLoop();
+      else stopLoop();
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isIntersecting = Boolean(entry?.isIntersecting);
+          if (canRun()) startLoop();
+          else stopLoop();
+        },
+        { threshold: 0 }
+      );
+      observer.observe(el);
+    }
+
+    document.addEventListener('visibilitychange', onVisibility);
+    startLoop();
+
+    return () => {
+      stopLoop();
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [getMeterLevel]);
 
   const isBacklit = isMicLive || mode === 'playing' || mode === 'recording';
   const showMicPrompt = !isMicLive && mode !== 'playing';
 
   return (
-    <div className="instrument-bezel rounded-xl p-2.5 sm:p-3 flex flex-col gap-2">
+    <div ref={rootRef} className="instrument-bezel rounded-xl p-2.5 sm:p-3 flex flex-col gap-2">
       <div className="flex items-center justify-between px-1">
         <span className="text-[11px] font-medium tracking-[0.14em] uppercase text-slate-300">
           {sourceLabel === 'playback'
@@ -342,4 +390,4 @@ export function AnalogVuMeter({
       </div>
     </div>
   );
-}
+});

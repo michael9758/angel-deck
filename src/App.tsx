@@ -29,6 +29,7 @@ import {
 import {
   clearTapeFromIndexedDB,
   loadTapeFromIndexedDB,
+  saveTapeMetaToIndexedDB,
   saveTapeToIndexedDB,
 } from './audio/storage';
 import {
@@ -86,6 +87,7 @@ export default function App() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hydratedRef = useRef(false);
+  const pendingSaveAudioRef = useRef(false);
 
   const [engineState, setEngineState] = useState<TapeEngineState>(INITIAL_ENGINE_STATE);
   const [title, setTitle] = useState('Untitled Recording');
@@ -112,26 +114,42 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
-  const scheduleAutoSave = useCallback(() => {
+  const scheduleAutoSave = useCallback((includeAudio = false) => {
     if (!hydratedRef.current || !engineRef.current) return;
+    if (includeAudio) {
+      pendingSaveAudioRef.current = true;
+    }
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
     saveTimerRef.current = setTimeout(async () => {
       const engine = engineRef.current;
       if (!engine) return;
+      const shouldWriteAudio = pendingSaveAudioRef.current;
+      pendingSaveAudioRef.current = false;
       const raw = engine.getRawAudio();
       try {
-        await saveTapeToIndexedDB({
-          title: titleRef.current,
-          sampleRate: raw.sampleRate,
-          samples: raw.samples,
-          position: raw.position,
-          lastTakeStart: raw.lastTakeStart,
-          takeMarkers: raw.takeMarkers,
-          undoStack: raw.undoStack,
-          redoStack: raw.redoStack,
-          settings: settingsRef.current,
-        });
+        if (shouldWriteAudio) {
+          await saveTapeToIndexedDB({
+            title: titleRef.current,
+            sampleRate: raw.sampleRate,
+            samples: raw.samples,
+            position: raw.position,
+            lastTakeStart: raw.lastTakeStart,
+            takeMarkers: raw.takeMarkers,
+            undoStack: raw.undoStack,
+            redoStack: raw.redoStack,
+            settings: settingsRef.current,
+          });
+        } else {
+          await saveTapeMetaToIndexedDB({
+            title: titleRef.current,
+            sampleRate: raw.sampleRate,
+            position: raw.position,
+            lastTakeStart: raw.lastTakeStart,
+            takeMarkers: raw.takeMarkers,
+            settings: settingsRef.current,
+          });
+        }
         setAutoSaveNote('Saved locally');
       } catch {
         setAutoSaveNote(null);
@@ -146,11 +164,10 @@ export default function App() {
 
     const unsubscribe = engine.subscribe((nextState, reason) => {
       setEngineState(nextState);
-      if (
-        reason &&
-        ['recorded', 'undo', 'redo', 'loaded', 'cleared', 'stop', 'ended'].includes(reason)
-      ) {
-        scheduleAutoSave();
+      if (reason && ['recorded', 'undo', 'redo', 'loaded', 'cleared'].includes(reason)) {
+        scheduleAutoSave(true);
+      } else if (reason && ['stop', 'ended'].includes(reason)) {
+        scheduleAutoSave(false);
       }
     });
 
@@ -239,6 +256,21 @@ export default function App() {
   const handleMicDetent = useCallback(() => {
     engineRef.current?.triggerDetentClick();
   }, []);
+
+  const handleSpeakerVolumeChange = useCallback(
+    (val: number) => updateSettings({ speakerVolume: val, isMuted: false }),
+    [updateSettings]
+  );
+
+  const handleToggleMute = useCallback(
+    () => updateSettings({ isMuted: !settingsRef.current.isMuted }),
+    [updateSettings]
+  );
+
+  const handleMicVolumeChange = useCallback(
+    (val: number) => updateSettings({ micVolume: val }),
+    [updateSettings]
+  );
 
   const handleSeek = useCallback(
     (sec: number) => {
@@ -353,7 +385,7 @@ export default function App() {
         });
         setPageFocusToken((t) => t + 1);
         showToast(`Loaded "${parsed.title}"`);
-        scheduleAutoSave();
+        scheduleAutoSave(true);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Could not load that project file.';
         showToast(msg);
@@ -949,10 +981,10 @@ export default function App() {
                   min={0}
                   max={1}
                   step={0.01}
-                  onChange={(val) => updateSettings({ speakerVolume: val, isMuted: false })}
+                  onChange={handleSpeakerVolumeChange}
                   isMuted={settings.isMuted}
                   isAutoMuted={isRecording}
-                  onToggleMute={() => updateSettings({ isMuted: !settings.isMuted })}
+                  onToggleMute={handleToggleMute}
                 />
 
                 <div className="machined-seam-v self-stretch my-2" aria-hidden="true" />
@@ -966,7 +998,7 @@ export default function App() {
                   step={0.01}
                   detentValue={1}
                   onDetentEnter={handleMicDetent}
-                  onChange={(val) => updateSettings({ micVolume: val })}
+                  onChange={handleMicVolumeChange}
                 />
               </div>
             </div>

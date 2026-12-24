@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatTime } from '../audio/format';
 import type { TransportMode } from '../types';
@@ -113,6 +113,14 @@ export function WaveformTimeline({
     };
   }, []);
 
+  // Cache visible 60s window peaks so playback/shuttle only moves the playhead line
+  const barCount = size.width > 0 ? Math.max(24, Math.floor(size.width / 3)) : 0;
+  const cachedPeaks = useMemo(() => {
+    if (barCount <= 0 || (duration <= 0 && !isRecording)) return null;
+    return getWindowPeaks(viewStart, PAGE_DURATION_SEC, barCount);
+    // waveformVersion explicitly invalidates when recorded audio changes
+  }, [getWindowPeaks, waveformVersion, viewStart, barCount, isRecording, duration]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || size.width <= 0 || size.height <= 0) return;
@@ -195,9 +203,8 @@ export function WaveformTimeline({
       }
     }
 
-    // Compute visible 60s window peaks on the fly (fast, zero full-tape cache)
-    const barCount = Math.max(24, Math.floor(width / 3));
-    const peaks = getWindowPeaks(viewStart, PAGE_DURATION_SEC, barCount);
+    // Draw memoized visible 60s window peaks
+    const peaks = cachedPeaks ?? new Float32Array(barCount);
     const barGap = width / barCount;
     const barWidth = Math.max(1.5, barGap * 0.62);
     const midY = height / 2;
@@ -265,8 +272,8 @@ export function WaveformTimeline({
     }
   }, [
     size,
-    getWindowPeaks,
-    waveformVersion,
+    cachedPeaks,
+    barCount,
     viewStart,
     position,
     duration,

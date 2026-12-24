@@ -67,6 +67,26 @@ export interface SavedTapeRecord {
   updatedAt: number;
 }
 
+export interface SavedTapeMetaRecord {
+  id: string;
+  title: string;
+  sampleRate: number;
+  position: number;
+  lastTakeStart: number | null;
+  takeMarkers: number[];
+  settings: AudioSettings;
+  updatedAt: number;
+}
+
+export interface SavedTapeAudioRecord {
+  id: string;
+  sampleRate: number;
+  pcmBuffer: ArrayBuffer;
+  undoStack: SerializedSliceUndoEntry[];
+  redoStack: SerializedSliceUndoEntry[];
+  updatedAt: number;
+}
+
 export interface TapeEngineState {
   mode: TransportMode;
   isPaused: boolean;

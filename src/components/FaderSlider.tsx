@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { memo, useRef } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 
 interface FaderSliderProps {
@@ -20,7 +20,7 @@ interface FaderSliderProps {
   shortcutHint?: string;
 }
 
-export function FaderSlider({
+export const FaderSlider = memo(function FaderSlider({
   id,
   label,
   value,
@@ -325,4 +325,4 @@ export function FaderSlider({
       </div>
     </div>
   );
-}
+});

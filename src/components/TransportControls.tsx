@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   FastForward,
   Pause,
@@ -22,7 +23,7 @@ interface TransportControlsProps {
   onRecord: () => void;
 }
 
-export function TransportControls({
+export const TransportControls = memo(function TransportControls({
   mode,
   isPaused,
   shuttleSpeed,
@@ -196,4 +197,4 @@ export function TransportControls({
       </div>
     </div>
   );
-}
+});

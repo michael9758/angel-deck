@@ -1,5 +1,7 @@
 import type {
   AudioSettings,
+  SavedTapeAudioRecord,
+  SavedTapeMetaRecord,
   SavedTapeRecord,
   SerializedSliceUndoEntry,
   SliceUndoEntry,
@@ -8,11 +10,17 @@ import type {
 const DB_NAME = 'silver-deck-recorder';
 const DB_VERSION = 1;
 const STORE_NAME = 'tapes';
-const ACTIVE_KEY = 'active-tape';
+const LEGACY_ACTIVE_KEY = 'active-tape';
+const META_KEY = 'active-meta';
+const AUDIO_KEY = 'active-audio';
+
+let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
+      dbPromise = null;
       reject(new Error('IndexedDB is unavailable in this browser.'));
       return;
     }
@@ -23,12 +31,37 @@ function openDatabase(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Failed to open local database.'));
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error ?? new Error('Failed to open local database.'));
+    };
   });
+  return dbPromise;
 }
 
-function cloneToArrayBuffer(arr: Float32Array): ArrayBuffer {
+/**
+ * Avoids allocating a full JS copy when the Float32Array owns its entire ArrayBuffer
+ * (IndexedDB structured cloning reads synchronously during store.put).
+ */
+function toArrayBuffer(arr: Float32Array): ArrayBuffer {
+  if (
+    arr.byteOffset === 0 &&
+    arr.byteLength === arr.buffer.byteLength &&
+    arr.buffer instanceof ArrayBuffer
+  ) {
+    return arr.buffer;
+  }
   const copy = new Float32Array(arr.length);
   copy.set(arr);
   return copy.buffer;
@@ -37,7 +70,7 @@ function cloneToArrayBuffer(arr: Float32Array): ArrayBuffer {
 function serializeStack(stack: SliceUndoEntry[]): SerializedSliceUndoEntry[] {
   return stack.map((entry) => ({
     startSample: entry.startSample,
-    patchBuffer: cloneToArrayBuffer(entry.patchSamples),
+    patchBuffer: toArrayBuffer(entry.patchSamples),
     replacedLength: entry.replacedLength,
     prevPosition: entry.prevPosition,
     nextPosition: entry.nextPosition,
@@ -63,6 +96,34 @@ function deserializeStack(raw: SerializedSliceUndoEntry[] | undefined): SliceUnd
   }));
 }
 
+export async function saveTapeMetaToIndexedDB(params: {
+  title: string;
+  sampleRate: number;
+  position: number;
+  lastTakeStart: number | null;
+  takeMarkers: number[];
+  settings: AudioSettings;
+}): Promise<void> {
+  const db = await openDatabase();
+  const record: SavedTapeMetaRecord = {
+    id: META_KEY,
+    title: params.title,
+    sampleRate: params.sampleRate,
+    position: params.position,
+    lastTakeStart: params.lastTakeStart,
+    takeMarkers: [...params.takeMarkers],
+    settings: params.settings,
+    updatedAt: Date.now(),
+  };
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to save metadata locally.'));
+  });
+}
+
 export async function saveTapeToIndexedDB(params: {
   title: string;
   sampleRate: number;
@@ -75,31 +136,33 @@ export async function saveTapeToIndexedDB(params: {
   settings: AudioSettings;
 }): Promise<void> {
   const db = await openDatabase();
-  const record: SavedTapeRecord = {
-    id: ACTIVE_KEY,
+  const now = Date.now();
+  const metaRecord: SavedTapeMetaRecord = {
+    id: META_KEY,
     title: params.title,
     sampleRate: params.sampleRate,
-    pcmBuffer: cloneToArrayBuffer(params.samples),
     position: params.position,
     lastTakeStart: params.lastTakeStart,
     takeMarkers: [...params.takeMarkers],
+    settings: params.settings,
+    updatedAt: now,
+  };
+  const audioRecord: SavedTapeAudioRecord = {
+    id: AUDIO_KEY,
+    sampleRate: params.sampleRate,
+    pcmBuffer: toArrayBuffer(params.samples),
     undoStack: serializeStack(params.undoStack),
     redoStack: serializeStack(params.redoStack),
-    settings: params.settings,
-    updatedAt: Date.now(),
+    updatedAt: now,
   };
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(record);
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error ?? new Error('Failed to save recording locally.'));
-    };
+    const store = tx.objectStore(STORE_NAME);
+    store.put(metaRecord);
+    store.put(audioRecord);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to save recording locally.'));
   });
 }
 
@@ -121,36 +184,62 @@ export async function loadTapeFromIndexedDB(): Promise<LoadedLocalTape | null> {
     const db = await openDatabase();
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const request = tx.objectStore(STORE_NAME).get(ACTIVE_KEY);
-      request.onsuccess = () => {
-        const record = request.result as SavedTapeRecord | undefined;
-        db.close();
-        if (!record) {
-          resolve(null);
+      const store = tx.objectStore(STORE_NAME);
+      const metaReq = store.get(META_KEY);
+      const audioReq = store.get(AUDIO_KEY);
+      const legacyReq = store.get(LEGACY_ACTIVE_KEY);
+
+      tx.oncomplete = () => {
+        const meta = metaReq.result as SavedTapeMetaRecord | undefined;
+        const audio = audioReq.result as SavedTapeAudioRecord | undefined;
+        const legacy = legacyReq.result as SavedTapeRecord | undefined;
+
+        if (meta) {
+          const markers = Array.isArray(meta.takeMarkers)
+            ? meta.takeMarkers.filter((m) => Number.isFinite(m) && m >= 0)
+            : meta.lastTakeStart !== null && Number.isFinite(meta.lastTakeStart)
+              ? [meta.lastTakeStart]
+              : [];
+          const rawBuf = audio?.pcmBuffer ?? legacy?.pcmBuffer;
+          resolve({
+            title: meta.title || 'Untitled Recording',
+            sampleRate: meta.sampleRate || audio?.sampleRate || 48000,
+            samples: rawBuf ? new Float32Array(rawBuf) : new Float32Array(0),
+            position: Number.isFinite(meta.position) ? meta.position : 0,
+            lastTakeStart: meta.lastTakeStart ?? null,
+            takeMarkers: markers,
+            undoStack: deserializeStack(audio?.undoStack ?? legacy?.undoStack),
+            redoStack: deserializeStack(audio?.redoStack ?? legacy?.redoStack),
+            settings: meta.settings,
+            updatedAt: meta.updatedAt,
+          });
           return;
         }
-        const markers = Array.isArray(record.takeMarkers)
-          ? record.takeMarkers.filter((m) => Number.isFinite(m) && m >= 0)
-          : record.lastTakeStart !== null && Number.isFinite(record.lastTakeStart)
-            ? [record.lastTakeStart]
-            : [];
-        resolve({
-          title: record.title || 'Untitled Recording',
-          sampleRate: record.sampleRate || 48000,
-          samples: new Float32Array(record.pcmBuffer),
-          position: Number.isFinite(record.position) ? record.position : 0,
-          lastTakeStart: record.lastTakeStart ?? null,
-          takeMarkers: markers,
-          undoStack: deserializeStack(record.undoStack),
-          redoStack: deserializeStack(record.redoStack),
-          settings: record.settings,
-          updatedAt: record.updatedAt,
-        });
+
+        if (legacy) {
+          const markers = Array.isArray(legacy.takeMarkers)
+            ? legacy.takeMarkers.filter((m) => Number.isFinite(m) && m >= 0)
+            : legacy.lastTakeStart !== null && Number.isFinite(legacy.lastTakeStart)
+              ? [legacy.lastTakeStart]
+              : [];
+          resolve({
+            title: legacy.title || 'Untitled Recording',
+            sampleRate: legacy.sampleRate || 48000,
+            samples: new Float32Array(legacy.pcmBuffer),
+            position: Number.isFinite(legacy.position) ? legacy.position : 0,
+            lastTakeStart: legacy.lastTakeStart ?? null,
+            takeMarkers: markers,
+            undoStack: deserializeStack(legacy.undoStack),
+            redoStack: deserializeStack(legacy.redoStack),
+            settings: legacy.settings,
+            updatedAt: legacy.updatedAt,
+          });
+          return;
+        }
+
+        resolve(null);
       };
-      request.onerror = () => {
-        db.close();
-        reject(request.error);
-      };
+      tx.onerror = () => reject(tx.error);
     });
   } catch {
     return null;
@@ -162,15 +251,12 @@ export async function clearTapeFromIndexedDB(): Promise<void> {
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(ACTIVE_KEY);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        reject(tx.error);
-      };
+      const store = tx.objectStore(STORE_NAME);
+      store.delete(META_KEY);
+      store.delete(AUDIO_KEY);
+      store.delete(LEGACY_ACTIVE_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
     });
   } catch {
     // Ignore cleanup errors
