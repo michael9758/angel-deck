@@ -268,7 +268,11 @@ export default function App() {
     const res = engine.goToPreviousTake();
     if (!res) return;
     setPageFocusToken((t) => t + 1);
-    showToast(`Take ${res.index} of ${res.total} — ${formatTime(res.position)}`);
+    showToast(
+      res.index === 0
+        ? `Start of recording — ${formatTime(res.position)}`
+        : `Take ${res.index} of ${res.total} — ${formatTime(res.position)}`
+    );
     scheduleAutoSave();
   }, [showToast, scheduleAutoSave]);
 
@@ -278,7 +282,11 @@ export default function App() {
     const res = engine.goToNextTake();
     if (!res) return;
     setPageFocusToken((t) => t + 1);
-    showToast(`Take ${res.index} of ${res.total} — ${formatTime(res.position)}`);
+    showToast(
+      res.index > res.total
+        ? `End of recording — ${formatTime(res.position)}`
+        : `Take ${res.index} of ${res.total} — ${formatTime(res.position)}`
+    );
     scheduleAutoSave();
   }, [showToast, scheduleAutoSave]);
 
@@ -555,8 +563,10 @@ export default function App() {
   })();
   currentTakeNumberRef.current = currentTakeNumber;
   const totalTakes = engineState.takeMarkers.length;
-  const canGoPrevTake = totalTakes > 0 && currentTakeNumber > 1;
-  const canGoNextTake = totalTakes > 0 && currentTakeNumber < totalTakes;
+  const canGoPrevTake = (engineState.hasAudio || totalTakes > 0) && engineState.position > 0.05;
+  const canGoNextTake =
+    (engineState.hasAudio || totalTakes > 0) &&
+    engineState.position < engineState.duration - 0.05;
   const canUndoCurrentTake =
     currentTakeNumber > 0
       ? engineState.undoableTakeNumbers.includes(currentTakeNumber)
@@ -999,10 +1009,12 @@ export default function App() {
                   aria-label="Previous take"
                   title={
                     canGoPrevTake
-                      ? `Previous take (currently at ${currentTakeNumber} of ${totalTakes})`
-                      : totalTakes === 0
-                        ? 'No take markers yet'
-                        : 'Already at the first take'
+                      ? currentTakeNumber > 1
+                        ? `Previous take (currently at ${currentTakeNumber} of ${totalTakes})`
+                        : 'Jump to start of recording (00:00)'
+                      : engineState.hasAudio || totalTakes > 0
+                        ? 'Already at the start of the recording'
+                        : 'No recording yet'
                   }
                   className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
@@ -1017,10 +1029,12 @@ export default function App() {
                   aria-label="Next take"
                   title={
                     canGoNextTake
-                      ? `Next take (currently at ${currentTakeNumber} of ${totalTakes})`
-                      : totalTakes === 0
-                        ? 'No take markers yet'
-                        : 'Already at the last take'
+                      ? totalTakes > 0 && currentTakeNumber < totalTakes
+                        ? `Next take (currently at ${currentTakeNumber} of ${totalTakes})`
+                        : `Jump to end of recording (${formatTime(engineState.duration)})`
+                      : engineState.hasAudio || totalTakes > 0
+                        ? 'Already at the end of the recording'
+                        : 'No recording yet'
                   }
                   className="deck-action-btn inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm font-semibold min-h-[40px] min-w-[40px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >

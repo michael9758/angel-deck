@@ -1112,7 +1112,8 @@ export class TapeEngine {
    */
   goToPreviousTake(): { position: number; index: number; total: number } | null {
     const markers = this.takeMarkers;
-    if (markers.length === 0) return null;
+    const duration = this.getDuration();
+    if (duration <= 0 && markers.length === 0) return null;
 
     const currentPos = this.position;
     let targetIdx = -1;
@@ -1122,19 +1123,29 @@ export class TapeEngine {
         break;
       }
     }
-    if (targetIdx === -1) return null;
+    if (targetIdx === -1) {
+      if (currentPos <= 0.05) return null;
+      this.seek(0);
+      const isFirstMarkerAtStart = markers.length > 0 && markers[0] <= 0.15;
+      return {
+        position: 0,
+        index: isFirstMarkerAtStart ? 1 : 0,
+        total: markers.length,
+      };
+    }
 
-    const targetPos = Math.max(0, Math.min(markers[targetIdx], this.getDuration()));
+    const targetPos = Math.max(0, Math.min(markers[targetIdx], duration));
     this.seek(targetPos);
     return { position: targetPos, index: targetIdx + 1, total: markers.length };
   }
 
   /**
-   * Jumps forward through recorded take markers (stops at the latest marker).
+   * Jumps forward through recorded take markers, then to the end of the recording.
    */
   goToNextTake(): { position: number; index: number; total: number } | null {
     const markers = this.takeMarkers;
-    if (markers.length === 0) return null;
+    const duration = this.getDuration();
+    if (duration <= 0 && markers.length === 0) return null;
 
     const currentPos = this.position;
     let targetIdx = -1;
@@ -1144,9 +1155,17 @@ export class TapeEngine {
         break;
       }
     }
-    if (targetIdx === -1) return null;
+    if (targetIdx === -1) {
+      if (currentPos >= duration - 0.05) return null;
+      this.seek(duration);
+      return {
+        position: duration,
+        index: markers.length + 1,
+        total: markers.length,
+      };
+    }
 
-    const targetPos = Math.max(0, Math.min(markers[targetIdx], this.getDuration()));
+    const targetPos = Math.max(0, Math.min(markers[targetIdx], duration));
     this.seek(targetPos);
     return { position: targetPos, index: targetIdx + 1, total: markers.length };
   }

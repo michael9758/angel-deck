@@ -86,7 +86,7 @@ export function SettingsModal({
               Deck Settings
             </h2>
             <p className="text-xs font-mono text-[#4b5461] mt-0.5">
-              Recording at native {(sampleRate / 1000).toFixed(1).replace(/\.0$/, '')} kHz mono · Zero tape hiss
+              Recording at native {(sampleRate / 1000).toFixed(1).replace(/\.0$/, '')} kHz mono
             </p>
           </div>
           <button
