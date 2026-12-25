@@ -109,15 +109,72 @@
     0 0 0 3px rgba(255, 255, 255, 0.62);
 }
 
-/* Deeply recessed smoked glass cassette viewing slot */
+/* Deeply recessed smoked glass cassette viewing slot with warm under-lid light */
 .cassette-window {
   background:
     radial-gradient(ellipse at 50% 50%, #1c2026 0%, #111419 72%, #0a0c0f 100%);
   box-shadow:
-    inset 0 5px 14px rgba(0, 0, 0, 0.92),
-    inset 0 -2px 6px rgba(255, 255, 255, 0.08),
+    inset 0 3px 14px rgba(255, 224, 146, 0.6),
+    inset 0 18px 36px rgba(242, 168, 56, 0.3),
+    inset 0 5px 14px rgba(0, 0, 0, 0.72),
+    inset 0 -4px 14px rgba(255, 200, 108, 0.24),
     0 0 0 3px #1c2026,
+    0 0 18px rgba(235, 164, 52, 0.2),
     0 2px 1px rgba(255, 255, 255, 0.85);
+}
+
+/* Warm incandescent illumination tucked under the cassette door lid (permanent) */
+.cassette-shell-img {
+  filter: brightness(1.1) contrast(1.03) sepia(0.14);
+}
+
+.cassette-warm-light {
+  display: block;
+  mix-blend-mode: screen;
+  background:
+    /* Bright cozy festoon lamp pool tucked directly beneath the top-center lid lip */
+    radial-gradient(
+      ellipse 52% 28% at 50% 0%,
+      rgba(255, 236, 178, 0.72) 0%,
+      rgba(248, 190, 82, 0.44) 44%,
+      rgba(222, 142, 36, 0.14) 76%,
+      transparent 100%
+    ),
+    /* Broad warm amber spill illuminating the tape shell, label & both spinning hubs */
+    radial-gradient(
+      ellipse 88% 84% at 50% 14%,
+      rgba(255, 206, 112, 0.46) 0%,
+      rgba(232, 152, 48, 0.26) 48%,
+      rgba(176, 98, 22, 0.1) 78%,
+      transparent 100%
+    ),
+    /* Soft warm bounce along the lower smoked-glass window sill */
+    radial-gradient(
+      ellipse 72% 32% at 50% 102%,
+      rgba(255, 206, 112, 0.24) 0%,
+      transparent 100%
+    );
+}
+
+/* Keep the live waveform crisp and high-contrast when toggled on */
+.cassette-warm-light.is-waveform {
+  opacity: 0.55;
+}
+
+/* Cozy warm backlit glow inside the central magnetic-tape viewing slot */
+.cassette-slot-glow {
+  display: block;
+  background:
+    radial-gradient(
+      ellipse 98% 92% at 50% 18%,
+      rgba(255, 228, 156, 0.68) 0%,
+      rgba(238, 162, 54, 0.42) 48%,
+      rgba(168, 96, 20, 0.16) 86%,
+      transparent 100%
+    );
+  box-shadow:
+    inset 0 3px 10px rgba(255, 228, 158, 0.5),
+    inset 0 -3px 8px rgba(22, 12, 2, 0.28);
 }
 
 /* Subtle recessed well on brushed aluminum */
@@ -575,10 +632,13 @@ html[data-season="christmas"] .cassette-door {
 
 html[data-season="christmas"] .cassette-window {
   box-shadow:
-    inset 0 5px 14px rgba(0, 0, 0, 0.92),
-    inset 0 -2px 6px rgba(255, 238, 200, 0.08),
+    inset 0 3px 14px rgba(255, 224, 146, 0.6),
+    inset 0 18px 36px rgba(242, 168, 56, 0.3),
+    inset 0 5px 14px rgba(0, 0, 0, 0.72),
+    inset 0 -4px 14px rgba(255, 200, 108, 0.24),
     0 0 0 2.5px #221c15,
-    0 0 0 3.5px rgba(176, 138, 62, 0.45),
+    0 0 0 3.5px rgba(186, 144, 62, 0.56),
+    0 0 18px rgba(235, 164, 52, 0.2),
     0 2.5px 1px rgba(255, 246, 222, 0.8);
 }
 
@@ -967,76 +1027,3 @@ html[data-season="christmas"] .deck-label-rec-active {
     width: 236px;
   }
 }
-
-/* Default state: no cassette warm light outside the Christmas season */
-.cassette-warm-light,
-.cassette-slot-glow {
-  display: none;
-}
-
-/* Warm incandescent illumination tucked under the cassette door lid */
-html[data-season="christmas"] .cassette-window {
-  box-shadow:
-    inset 0 3px 14px rgba(255, 224, 146, 0.6),
-    inset 0 18px 36px rgba(242, 168, 56, 0.3),
-    inset 0 5px 14px rgba(0, 0, 0, 0.72),
-    inset 0 -4px 14px rgba(255, 200, 108, 0.24),
-    0 0 0 2.5px #221c15,
-    0 0 0 3.5px rgba(186, 144, 62, 0.56),
-    0 0 18px rgba(235, 164, 52, 0.2),
-    0 2.5px 1px rgba(255, 246, 222, 0.8);
-}
-
-html[data-season="christmas"] .cassette-shell-img {
-  filter: brightness(1.1) contrast(1.03) sepia(0.14);
-}
-
-html[data-season="christmas"] .cassette-warm-light {
-  display: block;
-  mix-blend-mode: screen;
-  background:
-    /* Bright cozy festoon lamp pool tucked directly beneath the top-center lid lip */
-    radial-gradient(
-      ellipse 52% 28% at 50% 0%,
-      rgba(255, 236, 178, 0.72) 0%,
-      rgba(248, 190, 82, 0.44) 44%,
-      rgba(222, 142, 36, 0.14) 76%,
-      transparent 100%
-    ),
-    /* Broad warm amber spill illuminating the tape shell, label & both spinning hubs */
-    radial-gradient(
-      ellipse 88% 84% at 50% 14%,
-      rgba(255, 206, 112, 0.46) 0%,
-      rgba(232, 152, 48, 0.26) 48%,
-      rgba(176, 98, 22, 0.1) 78%,
-      transparent 100%
-    ),
-    /* Soft warm bounce along the lower smoked-glass window sill */
-    radial-gradient(
-      ellipse 72% 32% at 50% 102%,
-      rgba(255, 206, 112, 0.24) 0%,
-      transparent 100%
-    );
-}
-
-/* Keep the live waveform crisp and high-contrast when toggled on */
-html[data-season="christmas"] .cassette-warm-light.is-waveform {
-  opacity: 0.55;
-}
-
-/* Cozy warm backlit glow inside the central magnetic-tape viewing slot */
-html[data-season="christmas"] .cassette-slot-glow {
-  display: block;
-  background:
-    radial-gradient(
-      ellipse 98% 92% at 50% 18%,
-      rgba(255, 228, 156, 0.68) 0%,
-      rgba(238, 162, 54, 0.42) 48%,
-      rgba(168, 96, 20, 0.16) 86%,
-      transparent 100%
-    );
-  box-shadow:
-    inset 0 3px 10px rgba(255, 228, 158, 0.5),
-    inset 0 -3px 8px rgba(22, 12, 2, 0.28);
-}
-
