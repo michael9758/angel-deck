@@ -63,7 +63,7 @@ export const TransportControls = memo(function TransportControls({
       label: 'PLAY',
       hint: 'Space',
       active: isPlayActive,
-      disabled: !hasAudio && !isPlayActive,
+      disabled: false,
       onClick: onPlay,
       title: 'Play recording (Space)',
       isRec: false,

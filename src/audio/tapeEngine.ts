@@ -804,7 +804,10 @@ export class TapeEngine {
 
   play(): void {
     if (this.mode === 'playing' && !this.isPaused) return;
-    if (this.pcmSamples.length === 0) return;
+    if (this.pcmSamples.length === 0) {
+      if (this.mode !== 'recording') this.triggerClick('play');
+      return;
+    }
 
     const wasRecording = this.mode === 'recording';
     this.haltCurrentMode(true);
