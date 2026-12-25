@@ -297,7 +297,7 @@ export function CassetteDeck({
             />
           </span>
           <span className="text-xs font-semibold tracking-[0.12em] uppercase text-[#1e232a] whitespace-nowrap leading-5 group-hover:text-[#0f1318] transition-colors">
-            {showWaveform ? 'Hide Waveform' : 'Show Waveform'}
+            {showWaveform ? 'Waveform View' : 'Cassette View'}
           </span>
         </button>
 
