@@ -454,3 +454,589 @@
     transition: none;
   }
 }
+
+/* ============================================================================
+ * Seasonal Theme: Traditional Holly & Antique Brass
+ * Active only when <html data-season="christmas"> (Dec 25 – Jan 5, local time)
+ * ============================================================================ */
+
+html[data-season="christmas"],
+html[data-season="christmas"] body {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(212, 168, 86, 0.14) 0%, transparent 48%),
+    radial-gradient(ellipse at 50% 24%, #213d2d 0%, #14281d 54%, #0c1912 100%);
+  background-attachment: fixed;
+  color: #211c15;
+}
+
+html[data-season="christmas"] button:focus-visible,
+html[data-season="christmas"] input:focus-visible,
+html[data-season="christmas"] [role="switch"]:focus-visible {
+  outline: 2px solid #c99e42;
+  outline-offset: 2px;
+}
+
+/* Warmed champagne-pewter brushed aluminum framed by an antique brass rim */
+html[data-season="christmas"] .brushed-aluminum {
+  background-color: #dfd6c6;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 248, 232, 0.28) 0px,
+      rgba(255, 248, 232, 0.28) 1px,
+      rgba(48, 34, 14, 0.018) 1px,
+      rgba(48, 34, 14, 0.018) 2px,
+      transparent 2px,
+      transparent 3px
+    ),
+    linear-gradient(
+      180deg,
+      #f0e9db 0px,
+      #e5dccb 85px,
+      #d8cebb 340px,
+      #cbc0ab 620px,
+      #c6ba9f 100%
+    );
+  box-shadow:
+    0 36px 68px -18px rgba(4, 12, 8, 0.68),
+    0 14px 26px -6px rgba(4, 12, 8, 0.36),
+    inset 0 2px 1px rgba(255, 247, 224, 0.94),
+    inset 0 -3px 2px rgba(96, 76, 40, 0.42),
+    inset 2px 0 2px rgba(255, 246, 222, 0.45),
+    inset -2px 0 2px rgba(102, 80, 44, 0.32),
+    0 0 0 1px rgba(186, 147, 68, 0.68),
+    0 0 0 2.5px rgba(20, 40, 29, 0.85),
+    0 0 0 3.5px rgba(164, 128, 56, 0.42);
+}
+
+/* Understated slotted antique brass corner screws */
+.brass-screw {
+  background: radial-gradient(circle at 35% 32%, #f1daa0 0%, #c49b46 52%, #75561a 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 248, 222, 0.65),
+    inset 0 -1px 1.5px rgba(46, 30, 6, 0.55),
+    0 0 0 0.75px rgba(44, 30, 10, 0.58),
+    0 1px 0 rgba(255, 246, 220, 0.65);
+}
+
+.brass-screw::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 50%;
+  height: 1.5px;
+  transform: translateY(-50%);
+  background: linear-gradient(180deg, rgba(40, 26, 8, 0.85) 0%, rgba(110, 82, 26, 0.65) 100%);
+  border-radius: 1px;
+}
+
+/* Subtle antique brass hairline along machined parting seams */
+html[data-season="christmas"] .machined-seam-v {
+  background: linear-gradient(
+    90deg,
+    rgba(64, 48, 22, 0.38) 0%,
+    rgba(164, 128, 58, 0.34) 45%,
+    rgba(255, 245, 218, 0.78) 55%,
+    rgba(245, 226, 184, 0.28) 100%
+  );
+}
+
+html[data-season="christmas"] .machined-seam-h {
+  background: linear-gradient(
+    180deg,
+    rgba(64, 48, 22, 0.34) 0%,
+    rgba(164, 128, 58, 0.32) 45%,
+    rgba(255, 245, 218, 0.82) 55%,
+    rgba(245, 226, 184, 0.24) 100%
+  );
+}
+
+/* Warm brushed champagne cassette door with subtle brass perimeter ring */
+html[data-season="christmas"] .cassette-door {
+  background-color: #dcd3c2;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 248, 232, 0.22) 0px,
+      rgba(255, 248, 232, 0.22) 1px,
+      rgba(48, 34, 14, 0.016) 1px,
+      rgba(48, 34, 14, 0.016) 2px
+    ),
+    linear-gradient(180deg, #e7dfd0 0%, #dcd3c2 48%, #cec3af 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 248, 226, 0.78),
+    inset 0 -2px 4px rgba(62, 46, 22, 0.26),
+    inset 2px 0 3px rgba(255, 246, 222, 0.45),
+    0 0 0 1.5px rgba(152, 118, 48, 0.56),
+    0 0 0 3px rgba(42, 32, 18, 0.34),
+    0 0 0 4px rgba(255, 246, 222, 0.56);
+}
+
+html[data-season="christmas"] .cassette-window {
+  box-shadow:
+    inset 0 5px 14px rgba(0, 0, 0, 0.92),
+    inset 0 -2px 6px rgba(255, 238, 200, 0.08),
+    0 0 0 2.5px #221c15,
+    0 0 0 3.5px rgba(176, 138, 62, 0.45),
+    0 2.5px 1px rgba(255, 246, 222, 0.8);
+}
+
+html[data-season="christmas"] .aluminum-well {
+  background: linear-gradient(180deg, #cec4b2 0%, #dcd3c2 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(42, 30, 12, 0.24),
+    inset 0 0 0 1px rgba(132, 102, 46, 0.24),
+    0 1px 0 rgba(255, 248, 226, 0.78);
+}
+
+/* Deep espresso-bronze VU bezel with candlelit gold incandescent glow */
+html[data-season="christmas"] .instrument-bezel {
+  background: linear-gradient(180deg, #2a2218 0%, #17130e 100%);
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.76),
+    inset 0 0 0 1px rgba(206, 168, 86, 0.22),
+    0 0 0 1px rgba(142, 110, 46, 0.35),
+    0 2px 0 rgba(255, 246, 222, 0.8);
+}
+
+html[data-season="christmas"] .vu-glass {
+  background:
+    radial-gradient(
+      ellipse at 50% 114%,
+      rgba(255, 220, 138, 0.98) 0%,
+      rgba(238, 170, 62, 0.86) 46%,
+      rgba(176, 108, 26, 0.8) 100%
+    );
+  box-shadow:
+    inset 0 10px 22px rgba(48, 22, 2, 0.38),
+    inset 0 -8px 18px rgba(255, 228, 156, 0.5),
+    inset 0 0 0 1px rgba(122, 74, 18, 0.5),
+    0 0 26px rgba(232, 162, 48, 0.28);
+}
+
+html[data-season="christmas"] .vu-glass-off {
+  background: linear-gradient(180deg, #ddd4c0 0%, #c8bda4 100%);
+  box-shadow:
+    inset 0 8px 16px rgba(42, 30, 14, 0.28),
+    inset 0 0 0 1px rgba(84, 64, 34, 0.34);
+}
+
+html[data-season="christmas"] .vu-check-mic {
+  color: #f2cf84;
+}
+
+html[data-season="christmas"] .vu-check-mic:hover {
+  color: #fbe4b2;
+}
+
+/* Warm bronze drum counter bezel with ivory digits */
+html[data-season="christmas"] .drum-counter-bezel {
+  background: linear-gradient(180deg, #1b1610 0%, #2a2319 50%, #16120d 100%);
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.86),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(196, 156, 74, 0.28),
+    0 2px 0 rgba(255, 246, 222, 0.72);
+}
+
+html[data-season="christmas"] .drum-digit {
+  background: linear-gradient(
+    180deg,
+    #120f0b 0%,
+    #282219 22%,
+    #352e22 50%,
+    #251f17 78%,
+    #100d09 100%
+  );
+  color: #fbf2de;
+}
+
+/* Transport trough & sculpted pewter-champagne piano keys */
+html[data-season="christmas"] .transport-trough {
+  background: linear-gradient(180deg, #211c15 0%, #30281e 35%, #1a1611 100%);
+  box-shadow:
+    inset 0 6px 14px rgba(0, 0, 0, 0.8),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(142, 110, 48, 0.4),
+    0 2px 0 rgba(255, 246, 222, 0.84);
+}
+
+html[data-season="christmas"] .piano-key {
+  background: linear-gradient(
+    180deg,
+    #f4eee2 0%,
+    #e8e0d0 14%,
+    #d6ccba 54%,
+    #bdb29d 66%,
+    #7f7462 80%,
+    #4c4336 92%,
+    #635847 100%
+  );
+  color: #211c14;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 249, 232, 0.92),
+    inset 1px 0 0 rgba(255, 246, 224, 0.62),
+    inset -1px 0 0 rgba(78, 64, 42, 0.36),
+    0 10px 16px -4px rgba(0, 0, 0, 0.72),
+    0 4px 0 #262018;
+}
+
+html[data-season="christmas"] .piano-key:active:not(:disabled),
+html[data-season="christmas"] .piano-key.is-pressed {
+  background: linear-gradient(
+    180deg,
+    #cfc5b2 0%,
+    #c6bc9f 18%,
+    #b7ac96 56%,
+    #9f937e 68%,
+    #665c4b 84%,
+    #40382d 95%,
+    #51483b 100%
+  );
+  box-shadow:
+    inset 0 4px 8px rgba(28, 22, 12, 0.42),
+    inset 1px 0 0 rgba(255, 246, 224, 0.35),
+    inset -1px 0 0 rgba(64, 52, 34, 0.44),
+    0 3px 6px rgba(0, 0, 0, 0.66),
+    0 1px 0 #211b14;
+}
+
+/* Heritage berry-crimson Record key */
+html[data-season="christmas"] .piano-key-rec {
+  background: linear-gradient(
+    180deg,
+    #c93636 0%,
+    #ad2123 16%,
+    #971a1c 54%,
+    #7a1315 66%,
+    #4d0c0d 82%,
+    #300708 94%,
+    #410b0c 100%
+  );
+  color: #fff7eb;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 212, 192, 0.62),
+    inset 1px 0 0 rgba(255, 200, 178, 0.3),
+    inset -1px 0 0 rgba(62, 10, 10, 0.46),
+    0 10px 16px -4px rgba(0, 0, 0, 0.72),
+    0 4px 0 #230909;
+}
+
+html[data-season="christmas"] .piano-key-rec:active:not(:disabled),
+html[data-season="christmas"] .piano-key-rec.is-pressed {
+  background: linear-gradient(
+    180deg,
+    #991a1c 0%,
+    #871618 20%,
+    #751315 56%,
+    #5f0f11 70%,
+    #3b090a 86%,
+    #240607 100%
+  );
+  box-shadow:
+    inset 0 4px 10px rgba(42, 6, 6, 0.56),
+    0 3px 8px rgba(154, 24, 26, 0.45),
+    0 1px 0 #1c0707;
+}
+
+html[data-season="christmas"] .deck-speed-badge {
+  background: #1a281f;
+  color: #f3d58e;
+}
+
+html[data-season="christmas"] .deck-keycap {
+  background: rgba(16, 12, 8, 0.5);
+  border-color: rgba(214, 176, 94, 0.28);
+  color: #f7eedb;
+}
+
+/* Faders warmed to antique bronze & brass indicators */
+html[data-season="christmas"] .fader-trough {
+  background: linear-gradient(90deg, #241e16 0%, #3a3124 48%, #1c1711 100%);
+  box-shadow:
+    inset 0 4px 8px rgba(0, 0, 0, 0.78),
+    inset 2px 0 4px rgba(0, 0, 0, 0.45),
+    0 1px 0 rgba(255, 246, 222, 0.8),
+    0 -1px 0 rgba(68, 52, 26, 0.45);
+}
+
+html[data-season="christmas"] .fader-cap-metallic {
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 5px,
+      rgba(36, 26, 12, 0.28) 5px,
+      rgba(36, 26, 12, 0.28) 6px,
+      rgba(255, 246, 222, 0.55) 6px,
+      rgba(255, 246, 222, 0.55) 7px
+    ),
+    linear-gradient(180deg, #f6efe0 0%, #d8ccb6 36%, #b6a68d 50%, #d6cab4 64%, #a39379 100%);
+  box-shadow:
+    0 6px 12px rgba(0, 0, 0, 0.55),
+    0 2px 3px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 248, 228, 0.96),
+    inset 0 -1px 0 rgba(68, 52, 28, 0.55),
+    inset 0 0 0 1px rgba(84, 64, 34, 0.48);
+}
+
+.deck-fader-fill {
+  background: rgba(232, 122, 42, 0.55);
+}
+
+.deck-fader-bar {
+  height: 3px;
+  background: #e67224;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.deck-fader-bar[data-detent="true"] {
+  height: 4px;
+  background: #f27824;
+  box-shadow: 0 0 8px rgba(242, 120, 36, 0.75);
+}
+
+html[data-season="christmas"] .deck-fader-fill {
+  background: rgba(208, 162, 66, 0.65);
+}
+
+html[data-season="christmas"] .deck-fader-bar {
+  background: #c69738;
+}
+
+html[data-season="christmas"] .deck-fader-bar[data-detent="true"] {
+  background: #dfb04a;
+  box-shadow: 0 0 8px rgba(223, 176, 74, 0.78);
+}
+
+/* Warm ivory-pewter action buttons in espresso-bronze cutouts */
+html[data-season="christmas"] .deck-action-btn {
+  background: linear-gradient(180deg, #f7f1e5 0%, #e7dfd0 46%, #d5cbb8 88%, #bfb49f 100%);
+  color: #1f1a13;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 250, 236, 0.96),
+    inset 0 -2px 1px rgba(36, 26, 12, 0.28),
+    inset 1px 0 0 rgba(255, 248, 228, 0.55),
+    inset -1px 0 0 rgba(58, 44, 22, 0.22),
+    0 -2.25px 0 0.75px #17130d,
+    0 0 0 2.25px #221c15,
+    0 2px 4px rgba(18, 14, 8, 0.34);
+}
+
+html[data-season="christmas"] .deck-action-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fffbf2 0%, #f1eadc 46%, #dfd6c3 88%, #ccc1ac 100%);
+}
+
+html[data-season="christmas"] .deck-action-btn:active:not(:disabled) {
+  background: linear-gradient(180deg, #d3c9b6 0%, #e1d8c8 60%, #d5cbb8 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(28, 20, 10, 0.4),
+    inset 0 -1px 0 rgba(255, 246, 224, 0.35),
+    0 -1.5px 0 0.75px #17130d,
+    0 0 0 2.25px #221c15,
+    0 1px 2px rgba(18, 14, 8, 0.28);
+}
+
+html[data-season="christmas"] .deck-action-btn:disabled {
+  color: rgba(31, 26, 19, 0.38);
+  background: linear-gradient(180deg, #e1d9c9 0%, #d4cab7 50%, #c5baa5 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 228, 0.5),
+    inset 0 -1.5px 1px rgba(36, 26, 12, 0.16),
+    0 -2.25px 0 0.75px #17130d,
+    0 0 0 2.25px #221c15,
+    0 2px 4px rgba(18, 14, 8, 0.28);
+}
+
+html[data-season="christmas"] .deck-action-btn-primary {
+  background: linear-gradient(180deg, #274f38 0%, #193726 100%);
+  color: #f8f2e4;
+  box-shadow:
+    0 2px 5px rgba(8, 20, 13, 0.38),
+    inset 0 1px 0 rgba(235, 204, 132, 0.3);
+}
+
+html[data-season="christmas"] .deck-action-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #316145 0%, #1f442f 100%);
+}
+
+html[data-season="christmas"] .deck-toggle-track {
+  background: #8f8470;
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.55),
+    0 -1.5px 0 0.75px #17130d,
+    0 0 0 2.25px #221c15,
+    0 1px 2px rgba(18, 14, 8, 0.25);
+}
+
+html[data-season="christmas"] .deck-toggle-knob {
+  background: #221c15;
+  border-color: #f2ead8;
+}
+
+/* Wordmark, inputs, status chips & toast */
+html[data-season="christmas"] .angel-brand {
+  color: #9c1e20;
+  text-shadow: 0 1px 0 rgba(255, 248, 228, 0.65);
+}
+
+html[data-season="christmas"] .deck-title-input {
+  background: rgba(255, 250, 240, 0.68);
+  border-color: rgba(138, 106, 46, 0.32);
+  color: #211c15;
+}
+
+html[data-season="christmas"] .deck-title-input:hover {
+  background: rgba(255, 252, 245, 0.84);
+}
+
+html[data-season="christmas"] .deck-title-input:focus {
+  background: #fffcf5;
+}
+
+html[data-season="christmas"] .deck-status-ready {
+  background: #1d412c;
+  color: #f7f1e3;
+}
+
+html[data-season="christmas"] .deck-status-play {
+  background: #dfa23a;
+  color: #1d160b;
+}
+
+html[data-season="christmas"] .deck-status-rec {
+  background: #a12022;
+  color: #ffffff;
+}
+
+html[data-season="christmas"] .deck-toast {
+  background: #1a2820;
+  color: #f8f2e4;
+  border-color: rgba(208, 168, 84, 0.35);
+}
+
+html[data-season="christmas"] .deck-label {
+  color: #241d15;
+}
+
+html[data-season="christmas"] .deck-label-rec {
+  color: #7d181a;
+}
+
+html[data-season="christmas"] .deck-label-rec-active {
+  color: #a12022;
+}
+
+/* Mockup-matched holly & berries placement across the top bezel & seam line */
+.holly-header-artwork {
+  width: 98px;
+  left: 194px;
+  top: -21px;
+}
+
+@media (min-width: 640px) {
+  .holly-header-artwork {
+    width: 126px;
+    left: 212px;
+    top: -27px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .holly-header-artwork {
+    width: 118px;
+    left: 204px;
+    top: -22px;
+  }
+
+  /* Keep open aluminum space between ANGEL DECK and the title input on compact laptops */
+  html[data-season="christmas"] .deck-title-input {
+    width: 192px;
+  }
+}
+
+@media (min-width: 1136px) {
+  .holly-header-artwork {
+    width: 146px;
+    left: 212px;
+    top: -27px;
+  }
+
+  html[data-season="christmas"] .deck-title-input {
+    width: 236px;
+  }
+}
+
+/* Default state: no cassette warm light outside the Christmas season */
+.cassette-warm-light,
+.cassette-slot-glow {
+  display: none;
+}
+
+/* Warm incandescent illumination tucked under the cassette door lid */
+html[data-season="christmas"] .cassette-window {
+  box-shadow:
+    inset 0 3px 14px rgba(255, 224, 146, 0.6),
+    inset 0 18px 36px rgba(242, 168, 56, 0.3),
+    inset 0 5px 14px rgba(0, 0, 0, 0.72),
+    inset 0 -4px 14px rgba(255, 200, 108, 0.24),
+    0 0 0 2.5px #221c15,
+    0 0 0 3.5px rgba(186, 144, 62, 0.56),
+    0 0 18px rgba(235, 164, 52, 0.2),
+    0 2.5px 1px rgba(255, 246, 222, 0.8);
+}
+
+html[data-season="christmas"] .cassette-shell-img {
+  filter: brightness(1.1) contrast(1.03) sepia(0.14);
+}
+
+html[data-season="christmas"] .cassette-warm-light {
+  display: block;
+  mix-blend-mode: screen;
+  background:
+    /* Bright cozy festoon lamp pool tucked directly beneath the top-center lid lip */
+    radial-gradient(
+      ellipse 52% 28% at 50% 0%,
+      rgba(255, 236, 178, 0.72) 0%,
+      rgba(248, 190, 82, 0.44) 44%,
+      rgba(222, 142, 36, 0.14) 76%,
+      transparent 100%
+    ),
+    /* Broad warm amber spill illuminating the tape shell, label & both spinning hubs */
+    radial-gradient(
+      ellipse 88% 84% at 50% 14%,
+      rgba(255, 206, 112, 0.46) 0%,
+      rgba(232, 152, 48, 0.26) 48%,
+      rgba(176, 98, 22, 0.1) 78%,
+      transparent 100%
+    ),
+    /* Soft warm bounce along the lower smoked-glass window sill */
+    radial-gradient(
+      ellipse 72% 32% at 50% 102%,
+      rgba(255, 206, 112, 0.24) 0%,
+      transparent 100%
+    );
+}
+
+/* Keep the live waveform crisp and high-contrast when toggled on */
+html[data-season="christmas"] .cassette-warm-light.is-waveform {
+  opacity: 0.55;
+}
+
+/* Cozy warm backlit glow inside the central magnetic-tape viewing slot */
+html[data-season="christmas"] .cassette-slot-glow {
+  display: block;
+  background:
+    radial-gradient(
+      ellipse 98% 92% at 50% 18%,
+      rgba(255, 228, 156, 0.68) 0%,
+      rgba(238, 162, 54, 0.42) 48%,
+      rgba(168, 96, 20, 0.16) 86%,
+      transparent 100%
+    );
+  box-shadow:
+    inset 0 3px 10px rgba(255, 228, 158, 0.5),
+    inset 0 -3px 8px rgba(22, 12, 2, 0.28);
+}
+

@@ -150,7 +150,7 @@ export function CassetteDeck({
               loading="eager"
               decoding="sync"
               fetchPriority="high"
-              className="block w-full h-full max-w-none object-cover select-none pointer-events-none brightness-[0.95] contrast-[1.04]"
+              className="cassette-shell-img block w-full h-full max-w-none object-cover select-none pointer-events-none brightness-[0.95] contrast-[1.04]"
             />
 
             {/* Live center tape window cavity with shifting wound magnetic tape packs */}
@@ -201,6 +201,11 @@ export function CassetteDeck({
                   />
                 ))}
               </div>
+              {/* Subtle seasonal warm backlight inside the center tape cavity */}
+              <div
+                aria-hidden="true"
+                className="cassette-slot-glow pointer-events-none absolute inset-0"
+              />
               {/* Clear window inner glass sheen */}
               <div
                 className="absolute inset-0"
@@ -254,6 +259,14 @@ export function CassetteDeck({
             />
           </div>
         )}
+
+        {/* Seasonal warm under-lid incandescent illumination inside the cassette bay */}
+        <div
+          aria-hidden="true"
+          className={`cassette-warm-light pointer-events-none absolute inset-0 z-[15] rounded-[6px] ${
+            showWaveform ? 'is-waveform' : ''
+          }`}
+        />
 
         {/* Realistic diagonal smoked-glass door glare reflection */}
         <div

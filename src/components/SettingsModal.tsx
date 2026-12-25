@@ -80,10 +80,10 @@ export function SettingsModal({
         <div className="flex items-center justify-between pb-4 border-b border-black/15">
           <div>
             <h2 id="settings-title" className="text-lg font-bold text-[#1b2028]">
-              Deck Settings
+              Angel Deck Settings
             </h2>
             <p className="text-xs font-mono text-[#4b5461] mt-0.5">
-              Recording at native {(sampleRate / 1000).toFixed(1).replace(/\.0$/, '')} kHz mono
+              Angel Deck records at a native {(sampleRate / 1000).toFixed(1).replace(/\.0$/, '')} kHz mono
             </p>
           </div>
           <button

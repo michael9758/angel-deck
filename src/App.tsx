@@ -43,6 +43,11 @@ import { FaderSlider } from './components/FaderSlider';
 import { TransportControls } from './components/TransportControls';
 import { SettingsModal } from './components/SettingsModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import {
+  BrassCornerScrews,
+  HollyHeaderArtwork,
+} from './components/HollySprig';
+import { useChristmasSeason } from './utils/season';
 
 const INITIAL_ENGINE_STATE: TapeEngineState = {
   mode: 'stopped',
@@ -81,6 +86,7 @@ function getTransportStatusLabel(
 }
 
 export default function App() {
+  const isChristmas = useChristmasSeason();
   const engineRef = useRef<TapeEngine | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -618,14 +624,17 @@ export default function App() {
       />
 
       {/* Main Brushed Aluminum Hardware Deck */}
-      <main className="relative w-full max-w-[1080px] rounded-[18px] brushed-aluminum overflow-hidden flex flex-col">
-        {/* Top Fascia Bar: Brand + Editable Title + Actions (desktop) or Hamburger Menu (narrower viewports) */}
-        <header className="px-4 py-3.5 sm:px-7 sm:py-4.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="text-[23.125px] leading-none font-bold tracking-[0.14em] uppercase text-[#c4362c] whitespace-nowrap">
-              Angel Deck
-            </span>
-          </div>
+      <div className="relative w-full max-w-[1080px]">
+        {isChristmas && <HollyHeaderArtwork />}
+        <main className="relative w-full rounded-[18px] brushed-aluminum overflow-hidden flex flex-col">
+          {isChristmas && <BrassCornerScrews />}
+          {/* Top Fascia Bar: Brand + Editable Title + Actions (desktop) or Hamburger Menu (narrower viewports) */}
+          <header className="px-4 py-3.5 sm:px-7 sm:py-4.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="angel-brand text-[23.125px] leading-none font-bold tracking-[0.14em] uppercase text-[#c4362c] whitespace-nowrap">
+                Angel Deck
+              </span>
+            </div>
 
           {/* Desktop inline title input & action buttons */}
           <div className="hidden lg:flex flex-nowrap items-center justify-end gap-2 min-w-0 flex-1">
@@ -636,7 +645,7 @@ export default function App() {
               aria-label="Recording title"
               placeholder="Untitled Recording"
               maxLength={80}
-              className="w-[288px] min-w-[140px] max-w-full mr-1 bg-white/55 hover:bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base sm:text-lg px-3 py-1.5 rounded-md border border-black/18 shadow-inner transition-colors"
+              className="deck-title-input w-[288px] min-w-[140px] max-w-full mr-1 bg-white/55 hover:bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base sm:text-lg px-3 py-1.5 rounded-md border border-black/18 shadow-inner transition-colors"
             />
 
             <button
@@ -725,7 +734,7 @@ export default function App() {
                   aria-label="Recording title"
                   placeholder="Untitled Recording"
                   maxLength={80}
-                  className="w-full bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base px-3 py-2 rounded-md border border-black/18 shadow-inner transition-colors"
+                  className="deck-title-input w-full bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base px-3 py-2 rounded-md border border-black/18 shadow-inner transition-colors"
                 />
               </div>
 
@@ -877,10 +886,10 @@ export default function App() {
                 <span
                   className={`inline-flex items-center text-[10px] font-semibold tracking-[0.06em] uppercase px-2 py-0.5 rounded ${
                     isRecording
-                      ? 'bg-[#c4362c] text-white'
+                      ? 'deck-status-rec bg-[#c4362c] text-white'
                       : engineState.mode === 'playing'
-                        ? 'bg-[#e89820] text-[#1a150b]'
-                        : 'bg-[#2a313b] text-slate-100'
+                        ? 'deck-status-play bg-[#e89820] text-[#1a150b]'
+                        : 'deck-status-ready bg-[#2a313b] text-slate-100'
                   }`}
                 >
                   {statusText}
@@ -943,10 +952,10 @@ export default function App() {
                       <span
                         className={`inline-flex items-center text-[11px] font-semibold tracking-[0.06em] uppercase px-2 py-1 rounded ${
                           isRecording
-                            ? 'bg-[#c4362c] text-white'
+                            ? 'deck-status-rec bg-[#c4362c] text-white'
                             : engineState.mode === 'playing'
-                              ? 'bg-[#e89820] text-[#1a150b]'
-                              : 'bg-[#2a313b] text-slate-100'
+                              ? 'deck-status-play bg-[#e89820] text-[#1a150b]'
+                              : 'deck-status-ready bg-[#2a313b] text-slate-100'
                         }`}
                       >
                         {statusText}
@@ -1114,7 +1123,8 @@ export default function App() {
             </div>
           </div>
         </div>
-      </main>
+        </main>
+      </div>
 
       {/* Calm transient feedback toast */}
       <div
@@ -1123,7 +1133,7 @@ export default function App() {
           toast ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 pointer-events-none'
         }`}
       >
-        <div className="rounded-lg bg-[#1d2229] text-[#f8fafc] px-4 py-2.5 text-sm font-medium shadow-xl border border-white/10 whitespace-nowrap">
+        <div className="deck-toast rounded-lg bg-[#1d2229] text-[#f8fafc] px-4 py-2.5 text-sm font-medium shadow-xl border border-white/10 whitespace-nowrap">
           {toast}
         </div>
       </div>

@@ -260,16 +260,15 @@ export const FaderSlider = memo(function FaderSlider({
               {/* Inner black slot */}
               <div className="relative h-full w-2.5 rounded-full fader-slot overflow-hidden z-[1]">
                 <div
-                  className="absolute bottom-0 inset-x-0 rounded-full transition-colors"
+                  className="deck-fader-fill absolute bottom-0 inset-x-0 rounded-full transition-colors"
                   style={{
                     height: `${Math.max(0, Math.min(100, ratio * 100))}%`,
-                    background: 'rgba(232, 122, 42, 0.55)',
                   }}
                 />
               </div>
             </div>
 
-            {/* Wide ribbed metallic fader cap with orange bar centered exactly on ratio */}
+            {/* Wide ribbed metallic fader cap with indicator bar centered exactly on ratio */}
             <div
               className={`absolute left-[3px] right-[3px] h-11 rounded-[4px] fader-cap-metallic pointer-events-none flex items-center justify-center z-20 transition-shadow duration-100 ${
                 isAtDetent ? 'ring-1 ring-[#ea6d1f]/65' : ''
@@ -280,14 +279,8 @@ export const FaderSlider = memo(function FaderSlider({
               }}
             >
               <span
-                className="block w-full transition-all duration-100"
-                style={{
-                  height: isAtDetent ? '4px' : '3px',
-                  background: isAtDetent ? '#f27824' : '#e67224',
-                  boxShadow: isAtDetent
-                    ? '0 0 8px rgba(242, 120, 36, 0.75)'
-                    : '0 1px 2px rgba(0,0,0,0.2)',
-                }}
+                data-detent={isAtDetent ? 'true' : 'false'}
+                className="deck-fader-bar block w-full transition-all duration-100"
               />
             </div>
           </div>

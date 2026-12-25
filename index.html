@@ -21,6 +21,16 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        var d = new Date();
+        var m = d.getMonth();
+        var day = d.getDate();
+        if ((m === 11 && day >= 25) || (m === 0 && day <= 5)) {
+          document.documentElement.setAttribute('data-season', 'christmas');
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -195,7 +195,7 @@ export const AnalogVuMeter = memo(function AnalogVuMeter({
             <button
               type="button"
               onClick={onRequestMic}
-              className="text-[11px] font-medium text-amber-300 hover:text-amber-200 underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="vu-check-mic text-[11px] font-medium text-amber-300 hover:text-amber-200 underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
               title="Turn on microphone to check speaking level before recording"
             >
               Check Mic

@@ -136,9 +136,9 @@ export const TransportControls = memo(function TransportControls({
                 className={`text-[10.5px] sm:text-[11px] font-semibold tracking-[0.06em] sm:tracking-[0.08em] uppercase whitespace-nowrap ${
                   key.isRec
                     ? isRecActive
-                      ? 'text-[#b5271d]'
-                      : 'text-[#8e2820]'
-                    : 'text-[#28303b]'
+                      ? 'deck-label-rec-active text-[#b5271d]'
+                      : 'deck-label-rec text-[#8e2820]'
+                    : 'deck-label text-[#28303b]'
                 }`}
               >
                 {key.isRec ? (
@@ -175,7 +175,7 @@ export const TransportControls = memo(function TransportControls({
                     {key.icon}
                   </div>
                   {'speedLabel' in key && key.speedLabel && (
-                    <span className="text-[10px] font-mono font-bold leading-none px-1.5 py-0.5 rounded bg-[#1d2229] text-[#ffcf7a] tracking-tight">
+                    <span className="deck-speed-badge text-[10px] font-mono font-bold leading-none px-1.5 py-0.5 rounded bg-[#1d2229] text-[#ffcf7a] tracking-tight">
                       {key.speedLabel}
                     </span>
                   )}
@@ -188,7 +188,7 @@ export const TransportControls = memo(function TransportControls({
           <div className="hidden lg:grid grid-cols-6 gap-[3px] pt-2.5 text-center">
             {keys.map((key) => (
               <div key={`hint-${key.id}`} className="flex justify-center min-w-0">
-                <kbd className="text-[10px] sm:text-[11px] font-mono font-semibold leading-none px-1 sm:px-1.5 py-0.5 rounded bg-black/45 border border-white/20 text-[#f1f5f9] whitespace-nowrap">
+                <kbd className="deck-keycap text-[10px] sm:text-[11px] font-mono font-semibold leading-none px-1 sm:px-1.5 py-0.5 rounded bg-black/45 border border-white/20 text-[#f1f5f9] whitespace-nowrap">
                   {key.hint}
                 </kbd>
               </div>
