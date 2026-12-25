@@ -1204,10 +1204,26 @@ export class TapeEngine {
   }
 
   /**
-   * Runs a 1-second directional cassette spool animation + shuttle sound,
+   * Computes a natural proportional spool duration (450ms..2500ms) and
+   * matching reel/motor shuttle speed (1x, 2x, or 3x) from the tape distance.
+   */
+  private resolveTakeSpoolProfile(distanceSec: number): {
+    durationMs: number;
+    speed: 1 | 2 | 3;
+  } {
+    const safeDist = Math.max(0, distanceSec);
+    const speed: 1 | 2 | 3 = safeDist >= 25 ? 3 : safeDist >= 8 ? 2 : 1;
+    const durationMs = Math.round(
+      Math.max(450, Math.min(2500, 400 + Math.sqrt(safeDist) * 220))
+    );
+    return { durationMs, speed };
+  }
+
+  /**
+   * Runs a proportional directional cassette spool animation + shuttle sound,
    * then lands cleanly, plays the stop click, and executes onComplete.
    */
-  private startOneSecondTakeSpool(params: {
+  private startTakeSpool(params: {
     direction: 'rew' | 'ffwd';
     targetPosition: number;
     clickSound: ClickSound;
@@ -1220,10 +1236,13 @@ export class TapeEngine {
     const startPos = this.position;
     const maxDur = this.getDuration();
     const clampedTarget = Math.max(0, Math.min(targetPosition, maxDur));
+    // Use the unclamped distance so Redo still scales with the restored take length
+    const distanceSec = Math.abs(targetPosition - startPos);
+    const { durationMs, speed } = this.resolveTakeSpoolProfile(distanceSec);
 
     this.mode = direction === 'rew' ? 'rewinding' : 'fastForwarding';
     this.isPaused = false;
-    this.shuttleSpeed = 2;
+    this.shuttleSpeed = speed;
     this.isTakeSpooling = true;
     this.applySpeakerGain();
 
@@ -1240,13 +1259,12 @@ export class TapeEngine {
       this.startShuttleSound(direction, this.shuttleSpeed);
     }
 
-    const SPOOL_DURATION_MS = 1000;
     const startedAt = performance.now();
     this.emit(direction === 'rew' ? 'take-spool-rew' : 'take-spool-ffwd');
 
     this.takeSpoolTimer = setInterval(() => {
       const elapsed = performance.now() - startedAt;
-      const t = Math.max(0, Math.min(1, elapsed / SPOOL_DURATION_MS));
+      const t = Math.max(0, Math.min(1, elapsed / durationMs));
       // Smooth cubic ease-in-out simulating inertia & gentle braking onto the take cue
       const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
@@ -1275,7 +1293,7 @@ export class TapeEngine {
   }
 
   /**
-   * Spools backward for 1 second, then lands on the previous take marker (or start).
+   * Spools backward proportionally, then lands on the previous take marker (or start).
    */
   spoolToPreviousTake(
     onComplete?: (res: { position: number; index: number; total: number }) => void
@@ -1283,7 +1301,7 @@ export class TapeEngine {
     const target = this.resolvePreviousTakeTarget();
     if (!target) return false;
 
-    this.startOneSecondTakeSpool({
+    this.startTakeSpool({
       direction: 'rew',
       targetPosition: target.position,
       clickSound: 'rew',
@@ -1296,7 +1314,7 @@ export class TapeEngine {
   }
 
   /**
-   * Spools forward for 1 second, then lands on the next take marker (or end).
+   * Spools forward proportionally, then lands on the next take marker (or end).
    */
   spoolToNextTake(
     onComplete?: (res: { position: number; index: number; total: number }) => void
@@ -1304,7 +1322,7 @@ export class TapeEngine {
     const target = this.resolveNextTakeTarget();
     if (!target) return false;
 
-    this.startOneSecondTakeSpool({
+    this.startTakeSpool({
       direction: 'ffwd',
       targetPosition: target.position,
       clickSound: 'ffwd',
@@ -1317,7 +1335,7 @@ export class TapeEngine {
   }
 
   /**
-   * Validates the undo target, spools for 1 second in the appropriate direction,
+   * Validates the undo target, spools proportionally in the appropriate direction,
    * then undoes that take and notifies onComplete.
    * Returns 'blocked' immediately if a newer overlapping take prevents undo.
    */
@@ -1358,7 +1376,7 @@ export class TapeEngine {
     }
 
     const direction: 'rew' | 'ffwd' = entry.prevPosition > this.position + 0.05 ? 'ffwd' : 'rew';
-    this.startOneSecondTakeSpool({
+    this.startTakeSpool({
       direction,
       targetPosition: entry.prevPosition,
       clickSound: 'undo',
@@ -1375,7 +1393,7 @@ export class TapeEngine {
   }
 
   /**
-   * Spools for 1 second in the appropriate direction, then restores the last undone take.
+   * Spools proportionally in the appropriate direction, then restores the last undone take.
    */
   spoolToRedoTake(
     onComplete?: (res: { position: number; remaining: number }) => void
@@ -1384,7 +1402,7 @@ export class TapeEngine {
     const entry = this.redoStack[this.redoStack.length - 1];
     const direction: 'rew' | 'ffwd' = entry.prevPosition < this.position - 0.05 ? 'rew' : 'ffwd';
 
-    this.startOneSecondTakeSpool({
+    this.startTakeSpool({
       direction,
       targetPosition: entry.prevPosition,
       clickSound: 'undo',
