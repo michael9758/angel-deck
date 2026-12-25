@@ -53,6 +53,7 @@ const INITIAL_ENGINE_STATE: TapeEngineState = {
   mode: 'stopped',
   isPaused: false,
   shuttleSpeed: 1,
+  isTakeSpooling: false,
   isMicLive: false,
   micPermission: 'prompt',
   position: 0,
@@ -109,6 +110,12 @@ export default function App() {
   const settingsRef = useRef(settings);
   const modalOpenRef = useRef(false);
   const currentTakeNumberRef = useRef(0);
+  const frozenTakeButtonsRef = useRef({
+    canGoPrevTake: false,
+    canGoNextTake: false,
+    canUndoCurrentTake: false,
+    canRedo: false,
+  });
   titleRef.current = title;
   settingsRef.current = settings;
   modalOpenRef.current = settingsOpen || confirmNewOpen;
@@ -299,50 +306,52 @@ export default function App() {
     const engine = engineRef.current;
     if (!engine) return;
     const target = currentTakeNumberRef.current || null;
-    const res = engine.undoTakeByNumber(target);
-    if (!res) return;
-    if (res.blockedByOverlap) {
-      showToast(`Undo the newer overlapping take before undoing take ${res.takeNumber}`);
-      return;
+    const status = engine.spoolToUndoTake(target, (res) => {
+      setPageFocusToken((t) => t + 1);
+      showToast(`Take ${res.takeNumber} undone — cued to ${formatTime(res.position)}`);
+    });
+    if (status === 'blocked') {
+      showToast(
+        `Undo the newer overlapping take before undoing take ${target ?? ''}`.trim()
+      );
     }
-    setPageFocusToken((t) => t + 1);
-    showToast(`Take ${res.takeNumber} undone — cued to ${formatTime(res.position)}`);
   }, [showToast]);
 
   const handlePrevTake = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    const res = engine.goToPreviousTake();
-    if (!res) return;
-    setPageFocusToken((t) => t + 1);
-    showToast(
-      res.index === 0
-        ? `Start of recording — ${formatTime(res.position)}`
-        : `Take ${res.index} of ${res.total} — ${formatTime(res.position)}`
-    );
-    scheduleAutoSave();
+    engine.spoolToPreviousTake((res) => {
+      setPageFocusToken((t) => t + 1);
+      showToast(
+        res.index === 0
+          ? `Start of recording — ${formatTime(res.position)}`
+          : `Take ${res.index} of ${res.total} — ${formatTime(res.position)}`
+      );
+      scheduleAutoSave();
+    });
   }, [showToast, scheduleAutoSave]);
 
   const handleNextTake = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    const res = engine.goToNextTake();
-    if (!res) return;
-    setPageFocusToken((t) => t + 1);
-    showToast(
-      res.index > res.total
-        ? `End of recording — ${formatTime(res.position)}`
-        : `Take ${res.index} of ${res.total} — ${formatTime(res.position)}`
-    );
-    scheduleAutoSave();
+    engine.spoolToNextTake((res) => {
+      setPageFocusToken((t) => t + 1);
+      showToast(
+        res.index > res.total
+          ? `End of recording — ${formatTime(res.position)}`
+          : `Take ${res.index} of ${res.total} — ${formatTime(res.position)}`
+      );
+      scheduleAutoSave();
+    });
   }, [showToast, scheduleAutoSave]);
 
   const handleRedo = useCallback(() => {
-    const res = engineRef.current?.redoLastTake();
-    if (res) {
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.spoolToRedoTake((res) => {
       setPageFocusToken((t) => t + 1);
       showToast(`Take restored — cued to ${formatTime(res.position)}`);
-    }
+    });
   }, [showToast]);
 
   const getWindowPeaks = useCallback(
@@ -602,14 +611,38 @@ export default function App() {
   })();
   currentTakeNumberRef.current = currentTakeNumber;
   const totalTakes = engineState.takeMarkers.length;
-  const canGoPrevTake = (engineState.hasAudio || totalTakes > 0) && engineState.position > 0.05;
-  const canGoNextTake =
+  const liveCanGoPrevTake =
+    (engineState.hasAudio || totalTakes > 0) && engineState.position > 0.05;
+  const liveCanGoNextTake =
     (engineState.hasAudio || totalTakes > 0) &&
     engineState.position < engineState.duration - 0.05;
-  const canUndoCurrentTake =
+  const liveCanUndoCurrentTake =
     currentTakeNumber > 0
       ? engineState.undoableTakeNumbers.includes(currentTakeNumber)
       : engineState.canUndo;
+  const liveCanRedo = engineState.canRedo;
+
+  if (!engineState.isTakeSpooling) {
+    frozenTakeButtonsRef.current = {
+      canGoPrevTake: liveCanGoPrevTake,
+      canGoNextTake: liveCanGoNextTake,
+      canUndoCurrentTake: liveCanUndoCurrentTake,
+      canRedo: liveCanRedo,
+    };
+  }
+
+  const canGoPrevTake = engineState.isTakeSpooling
+    ? frozenTakeButtonsRef.current.canGoPrevTake
+    : liveCanGoPrevTake;
+  const canGoNextTake = engineState.isTakeSpooling
+    ? frozenTakeButtonsRef.current.canGoNextTake
+    : liveCanGoNextTake;
+  const canUndoCurrentTake = engineState.isTakeSpooling
+    ? frozenTakeButtonsRef.current.canUndoCurrentTake
+    : liveCanUndoCurrentTake;
+  const canRedo = engineState.isTakeSpooling
+    ? frozenTakeButtonsRef.current.canRedo
+    : liveCanRedo;
 
   return (
     <div className="min-h-screen w-full flex flex-col items-center justify-center px-3 py-5 sm:px-6 sm:py-8">
@@ -1090,10 +1123,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleRedo}
-                  disabled={!engineState.canRedo}
+                  disabled={!canRedo}
                   aria-label="Redo take"
                   title={
-                    engineState.canRedo
+                    canRedo
                       ? `Redo take (${engineState.redoCount} available) — Ctrl+Y or Ctrl+Shift+Z`
                       : 'Nothing to redo (Ctrl+Y or Ctrl+Shift+Z)'
                   }

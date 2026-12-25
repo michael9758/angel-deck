@@ -168,6 +168,8 @@ export class TapeEngine {
   private recordArmTimer: ReturnType<typeof setTimeout> | null = null;
   private postRecordClickTimer: ReturnType<typeof setTimeout> | null = null;
   private postRecordShuttleTimer: ReturnType<typeof setTimeout> | null = null;
+  private takeSpoolTimer: ReturnType<typeof setInterval> | null = null;
+  private isTakeSpooling = false;
   private captureAccepting = false;
   private meterBuffer = new Float32Array(1024);
   private shuttleSound = new ShuttleSoundPlayer();
@@ -211,6 +213,7 @@ export class TapeEngine {
       mode: this.mode,
       isPaused: this.isPaused,
       shuttleSpeed: this.shuttleSpeed,
+      isTakeSpooling: this.isTakeSpooling,
       isMicLive: Boolean(this.micStream && this.micStream.active),
       micPermission: this.micPermission,
       position: Math.max(0, Math.min(this.position, duration)),
@@ -697,6 +700,11 @@ export class TapeEngine {
       clearTimeout(this.recordArmTimer);
       this.recordArmTimer = null;
     }
+    if (this.takeSpoolTimer) {
+      clearInterval(this.takeSpoolTimer);
+      this.takeSpoolTimer = null;
+    }
+    this.isTakeSpooling = false;
   }
 
   private stopPlaybackSource(): void {
@@ -1137,10 +1145,9 @@ export class TapeEngine {
   }
 
   /**
-   * Jumps backward through recorded take markers (wrapping around to the latest
-   * marker when already at or before the earliest marker).
+   * Computes the target for jumping backward through take markers without mutating state.
    */
-  goToPreviousTake(): { position: number; index: number; total: number } | null {
+  private resolvePreviousTakeTarget(): { position: number; index: number; total: number } | null {
     const markers = this.takeMarkers;
     const duration = this.getDuration();
     if (duration <= 0 && markers.length === 0) return null;
@@ -1155,7 +1162,6 @@ export class TapeEngine {
     }
     if (targetIdx === -1) {
       if (currentPos <= 0.05) return null;
-      this.seek(0);
       const isFirstMarkerAtStart = markers.length > 0 && markers[0] <= 0.15;
       return {
         position: 0,
@@ -1165,14 +1171,13 @@ export class TapeEngine {
     }
 
     const targetPos = Math.max(0, Math.min(markers[targetIdx], duration));
-    this.seek(targetPos);
     return { position: targetPos, index: targetIdx + 1, total: markers.length };
   }
 
   /**
-   * Jumps forward through recorded take markers, then to the end of the recording.
+   * Computes the target for jumping forward through take markers without mutating state.
    */
-  goToNextTake(): { position: number; index: number; total: number } | null {
+  private resolveNextTakeTarget(): { position: number; index: number; total: number } | null {
     const markers = this.takeMarkers;
     const duration = this.getDuration();
     if (duration <= 0 && markers.length === 0) return null;
@@ -1187,7 +1192,6 @@ export class TapeEngine {
     }
     if (targetIdx === -1) {
       if (currentPos >= duration - 0.05) return null;
-      this.seek(duration);
       return {
         position: duration,
         index: markers.length + 1,
@@ -1196,8 +1200,225 @@ export class TapeEngine {
     }
 
     const targetPos = Math.max(0, Math.min(markers[targetIdx], duration));
-    this.seek(targetPos);
     return { position: targetPos, index: targetIdx + 1, total: markers.length };
+  }
+
+  /**
+   * Runs a 1-second directional cassette spool animation + shuttle sound,
+   * then lands cleanly, plays the stop click, and executes onComplete.
+   */
+  private startOneSecondTakeSpool(params: {
+    direction: 'rew' | 'ffwd';
+    targetPosition: number;
+    clickSound: ClickSound;
+    onComplete: () => void;
+  }): void {
+    const { direction, targetPosition, clickSound, onComplete } = params;
+    const wasRecording = this.mode === 'recording';
+    this.haltCurrentMode(true);
+
+    const startPos = this.position;
+    const maxDur = this.getDuration();
+    const clampedTarget = Math.max(0, Math.min(targetPosition, maxDur));
+
+    this.mode = direction === 'rew' ? 'rewinding' : 'fastForwarding';
+    this.isPaused = false;
+    this.shuttleSpeed = 2;
+    this.isTakeSpooling = true;
+    this.applySpeakerGain();
+
+    if (wasRecording) {
+      this.schedulePostRecordClick(clickSound);
+      this.postRecordShuttleTimer = setTimeout(() => {
+        this.postRecordShuttleTimer = null;
+        if (this.isTakeSpooling && (this.mode === 'rewinding' || this.mode === 'fastForwarding')) {
+          this.startShuttleSound(direction, this.shuttleSpeed);
+        }
+      }, RECORD_STOP_CLICK_DELAY_MS);
+    } else {
+      this.triggerClick(clickSound);
+      this.startShuttleSound(direction, this.shuttleSpeed);
+    }
+
+    const SPOOL_DURATION_MS = 1000;
+    const startedAt = performance.now();
+    this.emit(direction === 'rew' ? 'take-spool-rew' : 'take-spool-ffwd');
+
+    this.takeSpoolTimer = setInterval(() => {
+      const elapsed = performance.now() - startedAt;
+      const t = Math.max(0, Math.min(1, elapsed / SPOOL_DURATION_MS));
+      // Smooth cubic ease-in-out simulating inertia & gentle braking onto the take cue
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+      if (Math.abs(clampedTarget - startPos) > 0.001) {
+        this.position = startPos + (clampedTarget - startPos) * eased;
+      }
+
+      if (t >= 1) {
+        if (this.takeSpoolTimer) {
+          clearInterval(this.takeSpoolTimer);
+          this.takeSpoolTimer = null;
+        }
+        this.shuttleSound.stop();
+        this.mode = 'stopped';
+        this.isPaused = false;
+        this.shuttleSpeed = 1;
+        this.isTakeSpooling = false;
+        this.position = clampedTarget;
+        this.applySpeakerGain();
+        this.triggerClick('stop');
+        onComplete();
+      } else {
+        this.emit('tick');
+      }
+    }, 33);
+  }
+
+  /**
+   * Spools backward for 1 second, then lands on the previous take marker (or start).
+   */
+  spoolToPreviousTake(
+    onComplete?: (res: { position: number; index: number; total: number }) => void
+  ): boolean {
+    const target = this.resolvePreviousTakeTarget();
+    if (!target) return false;
+
+    this.startOneSecondTakeSpool({
+      direction: 'rew',
+      targetPosition: target.position,
+      clickSound: 'rew',
+      onComplete: () => {
+        this.emit('seek');
+        onComplete?.(target);
+      },
+    });
+    return true;
+  }
+
+  /**
+   * Spools forward for 1 second, then lands on the next take marker (or end).
+   */
+  spoolToNextTake(
+    onComplete?: (res: { position: number; index: number; total: number }) => void
+  ): boolean {
+    const target = this.resolveNextTakeTarget();
+    if (!target) return false;
+
+    this.startOneSecondTakeSpool({
+      direction: 'ffwd',
+      targetPosition: target.position,
+      clickSound: 'ffwd',
+      onComplete: () => {
+        this.emit('seek');
+        onComplete?.(target);
+      },
+    });
+    return true;
+  }
+
+  /**
+   * Validates the undo target, spools for 1 second in the appropriate direction,
+   * then undoes that take and notifies onComplete.
+   * Returns 'blocked' immediately if a newer overlapping take prevents undo.
+   */
+  spoolToUndoTake(
+    targetTakeNumber: number | null,
+    onComplete?: (res: { position: number; takeNumber: number; remaining: number }) => void
+  ): 'started' | 'blocked' | 'none' {
+    if (this.undoStack.length === 0) return 'none';
+
+    let matchIdx = this.undoStack.length - 1;
+
+    if (targetTakeNumber !== null && targetTakeNumber > 0) {
+      const markerTime = this.takeMarkers[targetTakeNumber - 1];
+      if (markerTime === undefined) return 'none';
+      matchIdx = -1;
+      for (let i = this.undoStack.length - 1; i >= 0; i--) {
+        const e = this.undoStack[i];
+        if (e.nextLastTakeStart !== null && Math.abs(e.nextLastTakeStart - markerTime) <= 0.16) {
+          matchIdx = i;
+          break;
+        }
+      }
+      if (matchIdx === -1) return 'none';
+    }
+
+    const entry = this.undoStack[matchIdx];
+    if (matchIdx < this.undoStack.length - 1) {
+      const entryStart = entry.startSample;
+      const entryEnd = entry.startSample + entry.replacedLength;
+      for (let j = matchIdx + 1; j < this.undoStack.length; j++) {
+        const later = this.undoStack[j];
+        const laterStart = later.startSample;
+        const laterEnd = later.startSample + later.replacedLength;
+        if (laterStart < entryEnd && laterEnd > entryStart) {
+          return 'blocked';
+        }
+      }
+    }
+
+    const direction: 'rew' | 'ffwd' = entry.prevPosition > this.position + 0.05 ? 'ffwd' : 'rew';
+    this.startOneSecondTakeSpool({
+      direction,
+      targetPosition: entry.prevPosition,
+      clickSound: 'undo',
+      onComplete: () => {
+        const res = this.undoTakeByNumber(targetTakeNumber, true);
+        if (res && !res.blockedByOverlap) {
+          onComplete?.(res);
+        } else {
+          this.emit('undo');
+        }
+      },
+    });
+    return 'started';
+  }
+
+  /**
+   * Spools for 1 second in the appropriate direction, then restores the last undone take.
+   */
+  spoolToRedoTake(
+    onComplete?: (res: { position: number; remaining: number }) => void
+  ): boolean {
+    if (this.redoStack.length === 0) return false;
+    const entry = this.redoStack[this.redoStack.length - 1];
+    const direction: 'rew' | 'ffwd' = entry.prevPosition < this.position - 0.05 ? 'rew' : 'ffwd';
+
+    this.startOneSecondTakeSpool({
+      direction,
+      targetPosition: entry.prevPosition,
+      clickSound: 'undo',
+      onComplete: () => {
+        const res = this.redoLastTake(true);
+        if (res) {
+          onComplete?.(res);
+        } else {
+          this.emit('redo');
+        }
+      },
+    });
+    return true;
+  }
+
+  /**
+   * Jumps backward through recorded take markers (wrapping around to the latest
+   * marker when already at or before the earliest marker).
+   */
+  goToPreviousTake(): { position: number; index: number; total: number } | null {
+    const target = this.resolvePreviousTakeTarget();
+    if (!target) return null;
+    this.seek(target.position);
+    return target;
+  }
+
+  /**
+   * Jumps forward through recorded take markers, then to the end of the recording.
+   */
+  goToNextTake(): { position: number; index: number; total: number } | null {
+    const target = this.resolveNextTakeTarget();
+    if (!target) return null;
+    this.seek(target.position);
+    return target;
   }
 
   /**
@@ -1206,10 +1427,11 @@ export class TapeEngine {
    * 10-step stack, removes just that take safely and shifts later offsets.
    */
   undoTakeByNumber(
-    targetTakeNumber: number | null
+    targetTakeNumber: number | null,
+    silentClick = false
   ): { position: number; takeNumber: number; remaining: number; blockedByOverlap?: boolean } | null {
     if (targetTakeNumber === null || targetTakeNumber <= 0) {
-      const res = this.undoLastTake();
+      const res = this.undoLastTake(silentClick);
       return res ? { ...res, takeNumber: this.undoStack.length + 1 } : null;
     }
 
@@ -1231,7 +1453,7 @@ export class TapeEngine {
 
     // Fast exact path: target take is right on top of the undo stack
     if (matchIdx === this.undoStack.length - 1) {
-      const res = this.undoLastTake();
+      const res = this.undoLastTake(silentClick);
       return res ? { ...res, takeNumber: targetTakeNumber } : null;
     }
 
@@ -1264,10 +1486,12 @@ export class TapeEngine {
       }
     }
 
-    if (wasRecording) {
-      this.schedulePostRecordClick('undo');
-    } else {
-      this.triggerClick('undo');
+    if (!silentClick) {
+      if (wasRecording) {
+        this.schedulePostRecordClick('undo');
+      } else {
+        this.triggerClick('undo');
+      }
     }
 
     const { next: restored, removed: redoPatch } = applySlicePatch(
@@ -1336,7 +1560,7 @@ export class TapeEngine {
     return { position: this.position, takeNumber: targetTakeNumber, remaining: this.undoStack.length };
   }
 
-  undoLastTake(): { position: number; remaining: number } | null {
+  undoLastTake(silentClick = false): { position: number; remaining: number } | null {
     const wasRecording = this.mode === 'recording';
     if (wasRecording) {
       this.stop(true);
@@ -1350,10 +1574,12 @@ export class TapeEngine {
     const entry = this.undoStack.pop();
     if (!entry) return null;
 
-    if (wasRecording) {
-      this.schedulePostRecordClick('undo');
-    } else {
-      this.triggerClick('undo');
+    if (!silentClick) {
+      if (wasRecording) {
+        this.schedulePostRecordClick('undo');
+      } else {
+        this.triggerClick('undo');
+      }
     }
 
     const { next: restored, removed: redoPatch } = applySlicePatch(
@@ -1388,7 +1614,7 @@ export class TapeEngine {
     return { position: this.position, remaining: this.undoStack.length };
   }
 
-  redoLastTake(): { position: number; remaining: number } | null {
+  redoLastTake(silentClick = false): { position: number; remaining: number } | null {
     const wasRecording = this.mode === 'recording';
     if (wasRecording) {
       this.stop(true);
@@ -1402,10 +1628,12 @@ export class TapeEngine {
     const entry = this.redoStack.pop();
     if (!entry) return null;
 
-    if (wasRecording) {
-      this.schedulePostRecordClick('undo');
-    } else {
-      this.triggerClick('undo');
+    if (!silentClick) {
+      if (wasRecording) {
+        this.schedulePostRecordClick('undo');
+      } else {
+        this.triggerClick('undo');
+      }
     }
 
     const { next: restored, removed: undoPatch } = applySlicePatch(

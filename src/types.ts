@@ -91,6 +91,7 @@ export interface TapeEngineState {
   mode: TransportMode;
   isPaused: boolean;
   shuttleSpeed: 1 | 2 | 3;
+  isTakeSpooling: boolean;
   isMicLive: boolean;
   micPermission: 'prompt' | 'granted' | 'denied';
   position: number;
