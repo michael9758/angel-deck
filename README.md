@@ -1,6 +1,6 @@
 # Angel Deck
 
-A retro styled, brushed aluminum single-track audio recorder that runs directly in the browser.
+A retro styled, brushed aluminum cassette tape single-track audio recorder that runs directly in the browser.
 
 **[Try Angel Deck live](https://michael9758.github.io/angel-deck)**
 
