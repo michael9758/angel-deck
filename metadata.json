@@ -1,5 +1,5 @@
 {
-  "name": "Angel Deck : A Simple Retro Voice Recorder",
+  "name": "Angel Deck : A 1970s-Style Cassette Tape Deck, Reborn in Your Browser",
   "description": "A retro styled, brushed aluminum single-track audio recorder that runs directly in the browser.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": []
