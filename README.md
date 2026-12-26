@@ -2,7 +2,10 @@
 
 A retro styled, brushed aluminum single-track audio recorder that runs directly in the browser.
 
+**[Try Angel Deck live](https://michael9758.github.io/angel-deck)**
+
 ![Angel Deck screenshot](docs/screenshot.png)
+Crafted with love by Craig P ❤️
 
 ## Features
 
@@ -46,5 +49,11 @@ Open `http://localhost:3000` in your browser and allow microphone access when pr
 ## Privacy
 
 All recording, processing, and storage happen locally in your browser. No audio is uploaded to a server.
+
+## License
+
+Copyright (C) 2026 michael9758
+
+This project is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
 
 

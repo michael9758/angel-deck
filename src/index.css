@@ -1027,3 +1027,36 @@ html[data-season="christmas"] .deck-label-rec-active {
     width: 236px;
   }
 }
+
+/* Highlight prompt on the tape title input when saving an unnamed tape */
+@keyframes title-highlight-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(196, 54, 44, 0.45), inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  45% {
+    box-shadow: 0 0 0 5px rgba(196, 54, 44, 0.22), inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgba(196, 54, 44, 0.28), inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+}
+
+.deck-title-input-highlight,
+.deck-title-input-highlight:focus,
+.deck-title-input-highlight:focus-visible {
+  background: #fff9f7;
+  border-color: #c4362c;
+  outline: 2px solid #c4362c;
+  outline-offset: 2px;
+  animation: title-highlight-pulse 0.55s ease-out forwards;
+}
+
+html[data-season="christmas"] .deck-title-input-highlight,
+html[data-season="christmas"] .deck-title-input-highlight:focus,
+html[data-season="christmas"] .deck-title-input-highlight:focus-visible {
+  background: #fffaf0;
+  border-color: #a12022;
+  outline: 2px solid #a12022;
+  outline-offset: 2px;
+  animation: title-highlight-pulse 0.55s ease-out forwards;
+}

@@ -86,11 +86,21 @@ function getTransportStatusLabel(
   return 'Ready';
 }
 
+const DEFAULT_TITLE = 'Untitled Recording';
+
+function isUnnamedTitle(value: string): boolean {
+  const trimmed = value.trim();
+  return !trimmed || trimmed.toLowerCase() === DEFAULT_TITLE.toLowerCase();
+}
+
 export default function App() {
   const isChristmas = useChristmasSeason();
   const engineRef = useRef<TapeEngine | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const desktopTitleInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileTitleInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const titleHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hydratedRef = useRef(false);
   const pendingSaveAudioRef = useRef(false);
@@ -104,6 +114,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [metersOpen, setMetersOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [titleHighlight, setTitleHighlight] = useState(false);
   const [pageFocusToken, setPageFocusToken] = useState(0);
 
   const titleRef = useRef(title);
@@ -125,6 +136,22 @@ export default function App() {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToast(null), 3200);
   }, []);
+
+  const promptForTapeName = useCallback(() => {
+    setTitleHighlight(true);
+    if (titleHighlightTimerRef.current) clearTimeout(titleHighlightTimerRef.current);
+    titleHighlightTimerRef.current = setTimeout(() => setTitleHighlight(false), 3200);
+    showToast('Please give the tape a name before saving');
+
+    const input =
+      desktopTitleInputRef.current && desktopTitleInputRef.current.offsetParent !== null
+        ? desktopTitleInputRef.current
+        : mobileTitleInputRef.current;
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  }, [showToast]);
 
   const scheduleAutoSave = useCallback(
     (includeAudio = false, notify = false) => {
@@ -225,6 +252,7 @@ export default function App() {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (titleHighlightTimerRef.current) clearTimeout(titleHighlightTimerRef.current);
       unsubscribe();
       engine.dispose();
       engineRef.current = null;
@@ -247,6 +275,10 @@ export default function App() {
   // Title edits also trigger auto-save
   const handleTitleChange = (nextTitle: string) => {
     setTitle(nextTitle);
+    if (titleHighlight && !isUnnamedTitle(nextTitle)) {
+      setTitleHighlight(false);
+      if (titleHighlightTimerRef.current) clearTimeout(titleHighlightTimerRef.current);
+    }
     scheduleAutoSave();
   };
 
@@ -372,9 +404,13 @@ export default function App() {
   }, [showToast]);
 
   // File Save / Load / Export / New Tape
-  const handleSaveProject = useCallback(() => {
+  const handleSaveProject = useCallback((): boolean => {
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine) return false;
+    if (isUnnamedTitle(title)) {
+      promptForTapeName();
+      return false;
+    }
     const raw = engine.getRawAudio();
     saveTapeProjectFile({
       title,
@@ -385,7 +421,8 @@ export default function App() {
       takeMarkers: raw.takeMarkers,
     });
     showToast('Project file (.tape) saved');
-  }, [title, showToast]);
+    return true;
+  }, [title, showToast, promptForTapeName]);
 
   const handleLoadClick = useCallback(() => {
     fileInputRef.current?.click();
@@ -672,13 +709,16 @@ export default function App() {
           {/* Desktop inline title input & action buttons */}
           <div className="hidden lg:flex flex-nowrap items-center justify-end gap-2 min-w-0 flex-1">
             <input
+              ref={desktopTitleInputRef}
               type="text"
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
               aria-label="Recording title"
               placeholder="Untitled Recording"
               maxLength={80}
-              className="deck-title-input w-[288px] min-w-[140px] max-w-full mr-1 bg-white/55 hover:bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base sm:text-lg px-3 py-1.5 rounded-md border border-black/18 shadow-inner transition-colors"
+              className={`deck-title-input w-[288px] min-w-[140px] max-w-full mr-1 bg-white/55 hover:bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base sm:text-lg px-3 py-1.5 rounded-md border border-black/18 shadow-inner transition-colors ${
+                titleHighlight ? 'deck-title-input-highlight' : ''
+              }`}
             />
 
             <button
@@ -760,6 +800,7 @@ export default function App() {
                   Tape Title
                 </label>
                 <input
+                  ref={mobileTitleInputRef}
                   id="mobile-recording-title"
                   type="text"
                   value={title}
@@ -767,7 +808,9 @@ export default function App() {
                   aria-label="Recording title"
                   placeholder="Untitled Recording"
                   maxLength={80}
-                  className="deck-title-input w-full bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base px-3 py-2 rounded-md border border-black/18 shadow-inner transition-colors"
+                  className={`deck-title-input w-full bg-white/75 focus:bg-white text-[#1e232a] font-semibold text-base px-3 py-2 rounded-md border border-black/18 shadow-inner transition-colors ${
+                    titleHighlight ? 'deck-title-input-highlight' : ''
+                  }`}
                 />
               </div>
 
@@ -775,8 +818,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    handleSaveProject();
-                    setMenuOpen(false);
+                    if (handleSaveProject()) {
+                      setMenuOpen(false);
+                    }
                   }}
                   title="Save project file"
                   className="deck-action-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
