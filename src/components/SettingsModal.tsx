@@ -1,4 +1,5 @@
-import { X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X } from 'lucide-react';
 import type { AudioSettings } from '../types';
 
 interface SettingsModalProps {
@@ -37,23 +38,45 @@ function SettingToggle({
       </button>
       <div className="flex flex-col gap-0.5">
         <span className="text-sm font-semibold text-[#1b2028]">{label}</span>
-        <span className="text-xs text-[#4b5461] leading-relaxed">{description}</span>
+        <span className="text-[13px] text-[#4b5461] leading-relaxed">{description}</span>
       </div>
     </div>
   );
 }
 
-const SHORTCUTS = [
-  { keys: 'Space', desc: 'Play / Stop' },
-  { keys: 'P', desc: 'Pause / Resume' },
-  { keys: 'R', desc: 'Start Recording' },
-  { keys: 'S / Esc', desc: 'Stop' },
-  { keys: '← / →', desc: 'Rew / Ffwd (tap for 1× / 2× / 3×)' },
-  { keys: 'Home', desc: 'Back to 00:00' },
-  { keys: 'Ctrl + Z', desc: 'Undo take (up to 10 steps)' },
-  { keys: 'Ctrl + Y', desc: 'Redo take' },
-  { keys: 'M', desc: 'Mute / Unmute speaker' },
-  { keys: '↑ / ↓', desc: 'Next / Previous take' },
+const SHORTCUTS: { id: string; keys: ReactNode; desc: string }[] = [
+  { id: 'space', keys: 'Space', desc: 'Play / Stop' },
+  { id: 'pause', keys: 'P', desc: 'Pause / Resume' },
+  { id: 'rec', keys: 'R', desc: 'Start Recording' },
+  { id: 'stop', keys: 'S / Esc', desc: 'Stop' },
+  {
+    id: 'seek',
+    keys: (
+      <>
+        <span className="sr-only">Left or Right Arrow</span>
+        <ArrowLeft className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+        <span className="px-0.5 opacity-60" aria-hidden="true">/</span>
+        <ArrowRight className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+      </>
+    ),
+    desc: 'Rew / Ffwd (tap for 1× / 2× / 3×)',
+  },
+  { id: 'home', keys: 'Home', desc: 'Back to 00:00' },
+  { id: 'undo', keys: 'Ctrl + Z', desc: 'Undo take (up to 10 steps)' },
+  { id: 'redo', keys: 'Ctrl + Y', desc: 'Redo take' },
+  { id: 'mute', keys: 'M', desc: 'Mute / Unmute speaker' },
+  {
+    id: 'takes',
+    keys: (
+      <>
+        <span className="sr-only">Up or Down Arrow</span>
+        <ArrowUp className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+        <span className="px-0.5 opacity-60" aria-hidden="true">/</span>
+        <ArrowDown className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+      </>
+    ),
+    desc: 'Next / Previous take',
+  },
 ];
 
 export function SettingsModal({
@@ -130,11 +153,11 @@ export function SettingsModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
             {SHORTCUTS.map((item) => (
               <div
-                key={item.keys}
-                className="flex items-center justify-between gap-2 text-xs py-1 border-b border-black/5"
+                key={item.id}
+                className="flex items-center justify-between gap-2 text-[13px] py-1 border-b border-black/5"
               >
                 <span className="text-[#4b5461]">{item.desc}</span>
-                <kbd className="font-mono font-semibold text-[11px] text-[#1b2028] bg-white/75 border border-black/15 rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">
+                <kbd className="inline-flex items-center justify-center min-h-[22px] font-mono font-semibold text-[11px] leading-none text-[#1b2028] bg-white/75 border border-black/15 rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">
                   {item.keys}
                 </kbd>
               </div>
@@ -142,7 +165,27 @@ export function SettingsModal({
           </div>
         </div>
 
-        <div className="mt-6 flex justify-end">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[13px] text-[#4b5461]">
+            © 2026 michael9758 ·{' '}
+            <a
+              href="https://github.com/michael9758/angel-deck/blob/main/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-[#1b2028] transition-colors"
+            >
+              GPL-3.0
+            </a>{' '}
+            ·{' '}
+            <a
+              href="https://github.com/michael9758/angel-deck"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-[#1b2028] transition-colors"
+            >
+              GitHub
+            </a>
+          </p>
           <button
             type="button"
             onClick={onClose}

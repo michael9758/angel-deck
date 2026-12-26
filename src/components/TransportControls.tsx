@@ -1,5 +1,7 @@
 import { memo } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   FastForward,
   Pause,
   Play,
@@ -73,6 +75,12 @@ export const TransportControls = memo(function TransportControls({
       id: 'rew',
       label: 'REW',
       hint: '← Left',
+      hintContent: (
+        <>
+          <ArrowLeft className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+          <span>Left</span>
+        </>
+      ),
       active: isRewActive,
       speedLabel: isRewActive ? `${shuttleSpeed}×` : null,
       disabled: false,
@@ -85,6 +93,12 @@ export const TransportControls = memo(function TransportControls({
       id: 'fwd',
       label: 'FFWD',
       hint: 'Right →',
+      hintContent: (
+        <>
+          <span>Right</span>
+          <ArrowRight className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+        </>
+      ),
       active: isFwdActive,
       speedLabel: isFwdActive ? `${shuttleSpeed}×` : null,
       disabled: false,
@@ -188,8 +202,8 @@ export const TransportControls = memo(function TransportControls({
           <div className="hidden lg:grid grid-cols-6 gap-[3px] pt-2.5 text-center">
             {keys.map((key) => (
               <div key={`hint-${key.id}`} className="flex justify-center min-w-0">
-                <kbd className="deck-keycap text-[10px] sm:text-[11px] font-mono font-semibold leading-none px-1 sm:px-1.5 py-0.5 rounded bg-black/45 border border-white/20 text-[#f1f5f9] whitespace-nowrap">
-                  {key.hint}
+                <kbd className="deck-keycap inline-flex items-center justify-center gap-0.5 min-h-[21px] text-[10px] sm:text-[11px] font-mono font-semibold leading-none px-1 sm:px-1.5 py-0.5 rounded bg-black/45 border border-white/20 text-[#f1f5f9] whitespace-nowrap">
+                  {'hintContent' in key && key.hintContent ? key.hintContent : key.hint}
                 </kbd>
               </div>
             ))}
