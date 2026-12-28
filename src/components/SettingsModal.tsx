@@ -1,11 +1,18 @@
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Folder, X } from 'lucide-react';
 import type { AudioSettings } from '../types';
+import type { FolderSupportStatus } from '../audio/groupFolder';
 
 interface SettingsModalProps {
   open: boolean;
   settings: AudioSettings;
   sampleRate: number;
+  folderSupport: FolderSupportStatus;
+  folderName: string | null;
+  folderNeedsPermission: boolean;
+  onChooseFolder: () => void;
+  onReconnectFolder: () => void;
+  onDisconnectFolder: () => void;
   onUpdate: (patch: Partial<AudioSettings>) => void;
   onClose: () => void;
 }
@@ -83,6 +90,12 @@ export function SettingsModal({
   open,
   settings,
   sampleRate,
+  folderSupport,
+  folderName,
+  folderNeedsPermission,
+  onChooseFolder,
+  onReconnectFolder,
+  onDisconnectFolder,
   onUpdate,
   onClose,
 }: SettingsModalProps) {
@@ -113,13 +126,79 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="deck-action-btn p-2 rounded-lg cursor-pointer"
+            className="p-2 rounded-lg text-[#4b5461] hover:text-[#1b2028] hover:bg-black/5 transition-colors cursor-pointer shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="mt-2">
+        <div className="py-4 border-b border-black/15">
+          <div className="flex items-center gap-2 mb-1.5">
+            <Folder className="w-4 h-4 text-[#1b2028] shrink-0" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[#1b2028]">
+              Set Google Drive folder :{' '}
+              <span className="angel-brand text-[#c4362c]">
+                {folderName ? folderName : 'Not yet set'}
+              </span>
+            </h3>
+          </div>
+
+          {folderSupport !== 'ok' ? (
+            <p className="text-[13px] text-[#4b5461] leading-relaxed">
+              {folderSupport === 'iframe'
+                ? 'Open Angel Deck directly in its own Chrome tab (not inside an embedded preview) to link a Google Drive folder. For now, Save and Export go to your Downloads folder.'
+                : 'Preset folder saving works in Chrome or Edge on a laptop. For now, Save and Export go to your Downloads folder.'}
+            </p>
+          ) : folderName ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-[13px] text-[#4b5461] leading-relaxed">
+                Load lists all saved tapes in this folder. Saves and Exports will be to this folder.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {folderNeedsPermission && (
+                  <button
+                    type="button"
+                    onClick={onReconnectFolder}
+                    className="deck-action-btn px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
+                  >
+                    Allow Access
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onChooseFolder}
+                  className="deck-action-btn px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
+                >
+                  Change Folder
+                </button>
+                <button
+                  type="button"
+                  onClick={onDisconnectFolder}
+                  className="text-sm font-medium text-[#4b5461] underline underline-offset-4 hover:text-[#1b2028] transition-colors cursor-pointer px-1"
+                >
+                  Disconnect
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <p className="text-[13px] text-[#4b5461] leading-relaxed">
+                Pick the Google Drive folder to Save and Load tapes, and to Export recordings in. The Downloads folder will be used if a folder is not picked.
+              </p>
+              <div>
+                <button
+                  type="button"
+                  onClick={onChooseFolder}
+                  className="deck-action-btn px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
+                >
+                  Choose Folder
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-1">
           <SettingToggle
             label="Low-Cut Rumble Filter (80 Hz)"
             description="Gently removes desk bumps, footsteps, and room hum without affecting audio warmth."
@@ -189,7 +268,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={onClose}
-            className="deck-action-btn-primary px-5 py-2 rounded-lg text-sm font-semibold cursor-pointer"
+            className="deck-action-btn px-5 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
           >
             Done
           </button>

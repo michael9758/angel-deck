@@ -1,0 +1,179 @@
+import { useState } from 'react';
+import { Loader2, X } from 'lucide-react';
+import {
+  estimateExportSizeBytes,
+  type ExportAudioFormat,
+} from '../audio/fileIO';
+import { formatFileSize } from '../audio/groupFolder';
+
+interface ExportModalProps {
+  open: boolean;
+  title: string;
+  sampleCount: number;
+  sampleRate: number;
+  folderName: string | null;
+  exporting: boolean;
+  progress: number;
+  onExport: (format: ExportAudioFormat) => void;
+  onClose: () => void;
+}
+
+const FORMAT_OPTIONS: {
+  id: ExportAudioFormat;
+  label: string;
+  tip: string;
+}[] = [
+  {
+    id: 'mp3',
+    label: 'MP3 audio file',
+    tip: 'Lower quality format and smaller file size — quicker to share and play on any device.',
+  },
+  {
+    id: 'wav',
+    label: 'WAV audio file',
+    tip: 'Highest quality format and largest file size — best for archiving and as an edit source.',
+  },
+];
+
+export function ExportModal({
+  open,
+  title,
+  sampleCount,
+  sampleRate,
+  folderName,
+  exporting,
+  progress,
+  onExport,
+  onClose,
+}: ExportModalProps) {
+  const [selected, setSelected] = useState<ExportAudioFormat>('mp3');
+
+  if (!open) return null;
+
+  const displayTitle = title.trim() || 'Untitled Recording';
+  const destinationLabel = folderName
+    ? `${folderName} folder in GDrive`
+    : 'Downloads folder';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+      onClick={() => {
+        if (!exporting) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="export-modal-title"
+    >
+      <div
+        className="w-full max-w-lg rounded-2xl brushed-aluminum p-5 sm:p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 pb-4 border-b border-black/15">
+          <div>
+            <h2 id="export-modal-title" className="text-lg font-bold text-[#1b2028]">
+              Export Tape
+            </h2>
+            <p className="text-[13px] text-[#4b5461] mt-0.5">
+              Choose a format for the <span className="font-medium text-[#1b2028]">{displayTitle}</span> export file
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={exporting}
+            aria-label="Close export dialog"
+            className="p-2 rounded-lg text-[#4b5461] hover:text-[#1b2028] hover:bg-black/5 transition-colors cursor-pointer shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <fieldset className="mt-4 flex flex-col gap-3" disabled={exporting}>
+          <legend className="sr-only">Audio export format</legend>
+          {FORMAT_OPTIONS.map((option) => {
+            const isActive = selected === option.id;
+            const estBytes = estimateExportSizeBytes(sampleCount, sampleRate, option.id);
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                onClick={() => setSelected(option.id)}
+                className={`w-full text-left rounded-xl px-4 py-3.5 transition-colors cursor-pointer min-h-[68px] border ${
+                  isActive
+                    ? 'bg-white/80 border-[#1d2229] shadow-sm'
+                    : 'bg-white/35 border-black/15 hover:bg-white/55'
+                } disabled:cursor-not-allowed`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        isActive ? 'border-[#1d2229]' : 'border-[#4b5461]/60'
+                      }`}
+                    >
+                      {isActive && (
+                        <span className="w-2 h-2 rounded-full bg-[#1d2229]" />
+                      )}
+                    </span>
+                    <span className="text-[15px] font-semibold text-[#1b2028]">
+                      {option.label}
+                    </span>
+                  </div>
+                  <span className="text-xs font-mono tabular-nums font-semibold text-[#3c4552] whitespace-nowrap shrink-0">
+                    ~{formatFileSize(estBytes)}
+                  </span>
+                </div>
+                <p className="mt-1.5 pl-6 text-[13px] text-[#4b5461] leading-relaxed">
+                  {option.tip}
+                </p>
+              </button>
+            );
+          })}
+        </fieldset>
+
+        <p className="mt-4 text-[13px] text-[#3c4552]">
+          Saves to <span className="font-semibold text-[#1b2028]">{destinationLabel}</span>.
+        </p>
+
+        {exporting && selected === 'mp3' && (
+          <div className="mt-3">
+            <div className="flex items-center justify-between text-xs font-medium text-[#3c4552] mb-1.5">
+              <span>Creating MP3 file...</span>
+              <span className="font-mono tabular-nums">{Math.round(progress * 100)}%</span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-black/10 overflow-hidden">
+              <div
+                className="h-full bg-[#1d2229] transition-all duration-150"
+                style={{ width: `${Math.max(4, Math.round(progress * 100))}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="mt-6 flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={exporting}
+            className="deck-action-btn px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => onExport(selected)}
+            disabled={exporting}
+            className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
+          >
+            {exporting && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+            <span>{exporting ? 'Exporting...' : `Export ${selected.toUpperCase()}`}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

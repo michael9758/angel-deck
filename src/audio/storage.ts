@@ -8,8 +8,10 @@ import type {
 } from '../types';
 
 const DB_NAME = 'silver-deck-recorder';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'tapes';
+const FOLDER_STORE_NAME = 'groupFolder';
+const FOLDER_KEY = 'default-group-folder';
 const LEGACY_ACTIVE_KEY = 'active-tape';
 const META_KEY = 'active-meta';
 const AUDIO_KEY = 'active-audio';
@@ -29,6 +31,9 @@ function openDatabase(): Promise<IDBDatabase> {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(FOLDER_STORE_NAME)) {
+        db.createObjectStore(FOLDER_STORE_NAME, { keyPath: 'id' });
       }
     };
     request.onsuccess = () => {
@@ -262,3 +267,61 @@ export async function clearTapeFromIndexedDB(): Promise<void> {
     // Ignore cleanup errors
   }
 }
+
+export interface StoredGroupFolder {
+  id: string;
+  handle: FileSystemDirectoryHandle;
+  name: string;
+  connectedAt: number;
+}
+
+export async function saveGroupFolderHandle(
+  handle: FileSystemDirectoryHandle
+): Promise<void> {
+  const db = await openDatabase();
+  const record: StoredGroupFolder = {
+    id: FOLDER_KEY,
+    handle,
+    name: handle.name || 'Group Folder',
+    connectedAt: Date.now(),
+  };
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(FOLDER_STORE_NAME, 'readwrite');
+    tx.objectStore(FOLDER_STORE_NAME).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to remember folder.'));
+  });
+}
+
+export async function loadGroupFolderHandle(): Promise<StoredGroupFolder | null> {
+  try {
+    const db = await openDatabase();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(FOLDER_STORE_NAME, 'readonly');
+      const req = tx.objectStore(FOLDER_STORE_NAME).get(FOLDER_KEY);
+      tx.oncomplete = () => {
+        const result = req.result as StoredGroupFolder | undefined;
+        resolve(result ?? null);
+      };
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function clearGroupFolderHandle(): Promise<void> {
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(FOLDER_STORE_NAME, 'readwrite');
+      tx.objectStore(FOLDER_STORE_NAME).delete(FOLDER_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+

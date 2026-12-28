@@ -1,5 +1,19 @@
+import { Mp3Encoder } from '@breezystack/lamejs';
 import type { TapeProjectMeta } from '../types';
 import { sanitizeFilename } from './format';
+
+export type ExportAudioFormat = 'wav' | 'mp3';
+
+export const MP3_BITRATE_KBPS = 128;
+
+function floatToInt16Array(samples: Float32Array): Int16Array {
+  const out = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
 
 function floatToInt16Buffer(samples: Float32Array): ArrayBuffer {
   const buffer = new ArrayBuffer(samples.length * 2);
@@ -20,7 +34,7 @@ function int16BufferToFloat(buffer: ArrayBuffer, byteOffset: number, sampleCount
   return out;
 }
 
-function triggerDownload(blob: Blob, filename: string): void {
+export function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -32,13 +46,25 @@ function triggerDownload(blob: Blob, filename: string): void {
 }
 
 /**
- * Encodes mono Float32 PCM into a standard 16-bit RIFF/WAVE file at native sample rate.
+ * Estimates output file size for WAV or mono 128 kbps MP3 exports.
  */
-export function exportWavFile(
-  samples: Float32Array,
+export function estimateExportSizeBytes(
+  sampleCount: number,
   sampleRate: number,
-  title: string
-): void {
+  format: ExportAudioFormat
+): number {
+  if (sampleCount <= 0 || sampleRate <= 0) return 0;
+  if (format === 'wav') {
+    return 44 + sampleCount * 2;
+  }
+  const durationSeconds = sampleCount / sampleRate;
+  return Math.max(1024, Math.round(durationSeconds * ((MP3_BITRATE_KBPS * 1000) / 8)));
+}
+
+/**
+ * Builds a standard mono 16-bit RIFF/WAVE Blob at native sample rate.
+ */
+export function buildWavBlob(samples: Float32Array, sampleRate: number): Blob {
   const dataLength = samples.length * 2;
   const buffer = new ArrayBuffer(44 + dataLength);
   const view = new DataView(buffer);
@@ -68,22 +94,77 @@ export function exportWavFile(
     view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
   }
 
-  const blob = new Blob([buffer], { type: 'audio/wav' });
-  triggerDownload(blob, `${sanitizeFilename(title)}.wav`);
+  return new Blob([buffer], { type: 'audio/wav' });
 }
 
 /**
- * Saves a lossless single-track `.tape` project file:
+ * Encodes mono Float32 PCM into a standard 16-bit RIFF/WAVE file at native sample rate.
+ */
+export function exportWavFile(
+  samples: Float32Array,
+  sampleRate: number,
+  title: string
+): string {
+  const filename = `${sanitizeFilename(title)}.wav`;
+  const blob = buildWavBlob(samples, sampleRate);
+  triggerDownload(blob, filename);
+  return filename;
+}
+
+const VALID_MP3_RATES = new Set([8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000]);
+
+/**
+ * Builds a compact mono MP3 Blob using @breezystack/lamejs.
+ * Yields periodically to the event loop so the UI stays responsive on longer recordings.
+ */
+export async function buildMp3Blob(
+  samples: Float32Array,
+  sampleRate: number,
+  onProgress?: (fraction: number) => void
+): Promise<Blob> {
+  const safeRate = VALID_MP3_RATES.has(sampleRate) ? sampleRate : 44100;
+  const int16 = floatToInt16Array(samples);
+  const encoder = new Mp3Encoder(1, safeRate, MP3_BITRATE_KBPS);
+  const blockSize = 1152;
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const total = int16.length;
+
+  let blocksSinceYield = 0;
+  for (let offset = 0; offset < total; offset += blockSize) {
+    const slice = int16.subarray(offset, Math.min(offset + blockSize, total));
+    const encoded = encoder.encodeBuffer(slice);
+    if (encoded.length > 0) {
+      chunks.push(new Uint8Array(encoded));
+    }
+    blocksSinceYield++;
+    if (blocksSinceYield >= 48) {
+      blocksSinceYield = 0;
+      onProgress?.(Math.min(0.95, offset / Math.max(1, total)));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  const tail = encoder.flush();
+  if (tail.length > 0) {
+    chunks.push(new Uint8Array(tail));
+  }
+  onProgress?.(1);
+
+  return new Blob(chunks, { type: 'audio/mpeg' });
+}
+
+/**
+ * Builds a lossless single-track `.tape` project Blob:
  * [4-byte uint32 LE metadata length][UTF-8 JSON metadata][16-bit LE PCM samples]
  */
-export function saveTapeProjectFile(params: {
+export function buildTapeProjectBlob(params: {
   title: string;
   sampleRate: number;
   samples: Float32Array;
   position: number;
   lastTakeStart: number | null;
   takeMarkers: number[];
-}): void {
+}): { blob: Blob; filename: string } {
   const meta: TapeProjectMeta = {
     filetypeVersion: 1,
     format: 'Angel-deck-tape',
@@ -105,7 +186,23 @@ export function saveTapeProjectFile(params: {
   const blob = new Blob([lengthHeader.buffer, metaBytes, pcmBuffer], {
     type: 'application/octet-stream',
   });
-  triggerDownload(blob, `${sanitizeFilename(meta.title)}.tape`);
+  return { blob, filename: `${sanitizeFilename(meta.title)}.tape` };
+}
+
+/**
+ * Saves a lossless single-track `.tape` project file via browser download.
+ */
+export function saveTapeProjectFile(params: {
+  title: string;
+  sampleRate: number;
+  samples: Float32Array;
+  position: number;
+  lastTakeStart: number | null;
+  takeMarkers: number[];
+}): string {
+  const { blob, filename } = buildTapeProjectBlob(params);
+  triggerDownload(blob, filename);
+  return filename;
 }
 
 export interface ParsedTapeProject {
