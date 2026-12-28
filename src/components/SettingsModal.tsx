@@ -136,7 +136,7 @@ export function SettingsModal({
           <div className="flex items-center gap-2 mb-1.5">
             <Folder className="w-4 h-4 text-[#1b2028] shrink-0" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-[#1b2028]">
-              Set Google Drive folder :{' '}
+              Set working folder :{' '}
               <span className="angel-brand text-[#c4362c]">
                 {folderName ? folderName : 'Not yet set'}
               </span>

@@ -47,10 +47,10 @@ export function FolderRecordingsModal({
         <div className="flex items-start justify-between gap-3 pb-4 border-b border-black/15">
           <div className="min-w-0">
             <h2 id="folder-modal-title" className="text-lg font-bold text-[#1b2028]">
-              Open from {folderName}
+              Open from <span className="angel-brand text-[#c4362c]">{folderName}</span>
             </h2>
             <p className="text-[13px] text-[#4b5461] mt-0.5">
-              Angel Deck tapes (.tape files) saved in this GDrive folder
+              Angel Deck tapes (.tape files) saved in this folder
             </p>
           </div>
           <button
@@ -87,7 +87,7 @@ export function FolderRecordingsModal({
                 No recordings in this folder yet
               </p>
               <p className="text-[13px] text-[#4b5461] max-w-xs leading-relaxed">
-                When you click Save, your .tape recordings will appear right here.
+                Tape recordings will appear here once you Save them.
               </p>
             </div>
           ) : (

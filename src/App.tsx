@@ -648,9 +648,11 @@ export default function App() {
   }, [showToast]);
 
   const handleConfirmExport = useCallback(
-    async (format: ExportAudioFormat) => {
+    async (format: ExportAudioFormat, exportTitle: string) => {
       const snapshot = exportAudioSnapshot;
       if (!snapshot) return;
+
+      const resolvedTitle = exportTitle.trim() || title;
 
       // Request folder permission up front while Chrome user activation is fresh
       let canWriteToFolder = false;
@@ -671,11 +673,11 @@ export default function App() {
             ? await buildMp3Blob(snapshot.samples, snapshot.sampleRate, setExportProgress)
             : buildWavBlob(snapshot.samples, snapshot.sampleRate);
 
-        const fallbackFilename = `${sanitizeFilename(title)}${ext}`;
+        const fallbackFilename = `${sanitizeFilename(resolvedTitle)}${ext}`;
 
         if (canWriteToFolder && groupFolderHandle) {
           try {
-            const uniqueName = await resolveUniqueFilename(groupFolderHandle, title, ext);
+            const uniqueName = await resolveUniqueFilename(groupFolderHandle, resolvedTitle, ext);
             await writeBlobToFolder(groupFolderHandle, uniqueName, blob);
             setExportModalOpen(false);
             showToast(`Saved "${uniqueName}" to ${folderLabel} folder in GDrive.`);
@@ -1511,7 +1513,7 @@ export default function App() {
         }
         exporting={isExporting}
         progress={exportProgress}
-        onExport={(fmt) => void handleConfirmExport(fmt)}
+        onExport={(fmt, exportTitle) => void handleConfirmExport(fmt, exportTitle)}
         onClose={() => setExportModalOpen(false)}
       />
 

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import {
   estimateExportSizeBytes,
   type ExportAudioFormat,
 } from '../audio/fileIO';
 import { formatFileSize } from '../audio/groupFolder';
+import { sanitizeFilename } from '../audio/format';
 
 interface ExportModalProps {
   open: boolean;
@@ -14,8 +15,15 @@ interface ExportModalProps {
   folderName: string | null;
   exporting: boolean;
   progress: number;
-  onExport: (format: ExportAudioFormat) => void;
+  onExport: (format: ExportAudioFormat, exportTitle: string) => void;
   onClose: () => void;
+}
+
+const DEFAULT_TITLE = 'Untitled Recording';
+
+function isUnnamedValue(value: string): boolean {
+  const trimmed = value.trim();
+  return !trimmed || trimmed.toLowerCase() === DEFAULT_TITLE.toLowerCase();
 }
 
 const FORMAT_OPTIONS: {
@@ -47,13 +55,39 @@ export function ExportModal({
   onClose,
 }: ExportModalProps) {
   const [selected, setSelected] = useState<ExportAudioFormat>('mp3');
+  const [fileName, setFileName] = useState('');
+  const [nameHighlight, setNameHighlight] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (isUnnamedValue(title)) {
+      setFileName('');
+      setNameHighlight(true);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    } else {
+      setFileName(title.trim());
+      setNameHighlight(false);
+    }
+  }, [open, title]);
 
   if (!open) return null;
 
-  const displayTitle = title.trim() || 'Untitled Recording';
-  const destinationLabel = folderName
-    ? `${folderName} folder in GDrive`
-    : 'Downloads folder';
+  const hasValidName = !isUnnamedValue(fileName);
+  const previewName = hasValidName
+    ? `${sanitizeFilename(fileName)}.${selected}`
+    : `Filename.${selected}`;
+  const destinationLabel = folderName ? `${folderName}` : 'Downloads';
+
+  const handleSubmit = () => {
+    if (!hasValidName) {
+      setNameHighlight(true);
+      inputRef.current?.focus();
+      inputRef.current?.select();
+      return;
+    }
+    onExport(selected, fileName.trim());
+  };
 
   return (
     <div
@@ -66,7 +100,7 @@ export function ExportModal({
       aria-labelledby="export-modal-title"
     >
       <div
-        className="w-full max-w-lg rounded-2xl brushed-aluminum p-5 sm:p-6"
+        className="w-full max-w-lg rounded-2xl brushed-aluminum p-5 sm:p-6 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 pb-4 border-b border-black/15">
@@ -75,7 +109,7 @@ export function ExportModal({
               Export Tape
             </h2>
             <p className="text-[13px] text-[#4b5461] mt-0.5">
-              Choose a format for the <span className="font-medium text-[#1b2028]">{displayTitle}</span> export file
+              Choose a name and format for the export file
             </p>
           </div>
           <button
@@ -89,8 +123,44 @@ export function ExportModal({
           </button>
         </div>
 
-        <fieldset className="mt-4 flex flex-col gap-3" disabled={exporting}>
-          <legend className="sr-only">Audio export format</legend>
+        <div className="mt-4 flex flex-col gap-1.5">
+          <label
+            htmlFor="export-file-name"
+            className="text-sm font-semibold text-[#1b2028]"
+          >
+            File name
+          </label>
+          <input
+            ref={inputRef}
+            id="export-file-name"
+            type="text"
+            value={fileName}
+            disabled={exporting}
+            maxLength={80}
+            placeholder="Untitled Recording"
+            onChange={(e) => {
+              const next = e.target.value;
+              setFileName(next);
+              if (nameHighlight && !isUnnamedValue(next)) {
+                setNameHighlight(false);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !exporting) {
+                e.preventDefault();
+                handleSubmit();
+              }
+            }}
+            className={`deck-title-input w-full bg-white/70 hover:bg-white/85 focus:bg-white text-[#1e232a] font-semibold text-base px-3 py-2 rounded-md border border-black/18 shadow-inner transition-colors disabled:opacity-60 ${
+              nameHighlight ? 'deck-title-input-highlight' : ''
+            }`}
+          />
+        </div>
+
+        <fieldset className="mt-5 flex flex-col gap-2.5" disabled={exporting}>
+          <legend className="text-sm font-semibold text-[#1b2028] mb-1">
+            Audio format
+          </legend>
           {FORMAT_OPTIONS.map((option) => {
             const isActive = selected === option.id;
             const estBytes = estimateExportSizeBytes(sampleCount, sampleRate, option.id);
@@ -136,7 +206,8 @@ export function ExportModal({
         </fieldset>
 
         <p className="mt-4 text-[13px] text-[#3c4552]">
-          Saves to <span className="font-semibold text-[#1b2028]">{destinationLabel}</span>.
+          <span className="font-semibold text-[#1b2028]">{previewName}</span> will be saved to{' '}
+          <span className="font-semibold text-[#1b2028]">{destinationLabel}</span> folder. Okay?
         </p>
 
         {exporting && selected === 'mp3' && (
@@ -165,7 +236,7 @@ export function ExportModal({
           </button>
           <button
             type="button"
-            onClick={() => onExport(selected)}
+            onClick={handleSubmit}
             disabled={exporting}
             className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
           >

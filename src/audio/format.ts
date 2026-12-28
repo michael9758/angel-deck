@@ -13,11 +13,9 @@ export function formatTime(seconds: number): string {
 
 export function sanitizeFilename(title: string): string {
   const cleaned = title
-    .trim()
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
-    .replace(/\s+/g, '-')
-    .toLowerCase();
-  return cleaned || 'untitled-recording';
+    .trim();
+  return cleaned || 'Untitled Recording';
 }
 
 /**
