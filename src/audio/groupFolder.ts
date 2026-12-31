@@ -18,6 +18,7 @@ export interface DirectoryHandleLike {
     name: string,
     options?: { create?: boolean }
   ) => Promise<FileSystemFileHandle>;
+  removeEntry?: (name: string) => Promise<void>;
 }
 
 /**
@@ -40,8 +41,7 @@ export function getPresetFolderSupport(): FolderSupportStatus {
 }
 
 /**
- * Opens Chrome's folder picker so the user (or helper) can choose the synced
- * Google Drive for Desktop folder once.
+ * Opens Chrome's folder picker so the user (or helper) can choose a preset folder once.
  */
 export async function pickGroupFolder(): Promise<DirectoryHandleLike | null> {
   const picker = (
@@ -113,49 +113,102 @@ export async function ensureFolderPermission(
   return next === 'granted';
 }
 
-async function listExistingLowercaseNames(dirHandle: DirectoryHandleLike): Promise<Set<string>> {
-  const names = new Set<string>();
-  if (typeof dirHandle.entries !== 'function') return names;
-  for await (const [name] of dirHandle.entries()) {
-    names.add(name.toLowerCase());
+/**
+ * Detects whether Chrome's File System Access API save file picker is available
+ * and usable (cross-origin preview iframes block showSaveFilePicker).
+ */
+export function getSaveFilePickerSupport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker !== 'function') {
+    return false;
   }
-  return names;
+  try {
+    if (window.self !== window.top) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 /**
- * Picks a collision-free filename in the target folder by appending (2), (3), ...
- * so an existing recording can never be silently overwritten.
+ * Opens the browser's native Save As dialog so the user can choose a location
+ * and confirm any overwrite natively. Returns null if cancelled.
  */
-export async function resolveUniqueFilename(
+export async function pickSaveFile(
+  suggestedName: string,
+  options: { description: string; mimeType: string; extension: string }
+): Promise<FileSystemFileHandle | null> {
+  const picker = (
+    window as unknown as {
+      showSaveFilePicker?: (opts?: {
+        suggestedName?: string;
+        types?: { description: string; accept: Record<string, string[]> }[];
+      }) => Promise<FileSystemFileHandle>;
+    }
+  ).showSaveFilePicker;
+
+  if (typeof picker !== 'function') {
+    throw new Error('This browser does not support choosing a save location.');
+  }
+
+  const ext = options.extension.startsWith('.') ? options.extension : `.${options.extension}`;
+  try {
+    return await picker({
+      suggestedName,
+      types: [
+        {
+          description: options.description,
+          accept: { [options.mimeType]: [ext] },
+        },
+      ],
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Finds an existing file in the target folder matching the desired filename
+ * (case-insensitive) and returns its actual stored name, or null if none exists.
+ */
+export async function findExistingFilename(
   dirHandle: DirectoryHandleLike,
   title: string,
   extension: string
-): Promise<string> {
+): Promise<string | null> {
   const safeExt = extension.startsWith('.') ? extension : `.${extension}`;
-  const baseStem = sanitizeFilename(title);
-  const existing = await listExistingLowercaseNames(dirHandle);
+  const candidate = `${sanitizeFilename(title)}${safeExt}`;
+  const targetLower = candidate.toLowerCase();
 
-  const firstCandidate = `${baseStem}${safeExt}`;
-  if (!existing.has(firstCandidate.toLowerCase())) {
-    return firstCandidate;
-  }
-
-  for (let i = 2; i < 1000; i++) {
-    const candidate = `${baseStem} (${i})${safeExt}`;
-    if (!existing.has(candidate.toLowerCase())) {
-      return candidate;
+  if (typeof dirHandle.entries === 'function') {
+    for await (const [name, entryHandle] of dirHandle.entries()) {
+      if (entryHandle.kind === 'file' && name.toLowerCase() === targetLower) {
+        return name;
+      }
     }
+    return null;
   }
 
-  return `${baseStem}-${Date.now()}${safeExt}`;
+  try {
+    await dirHandle.getFileHandle(candidate, { create: false });
+    return candidate;
+  } catch (err) {
+    if (isNotFoundError(err)) {
+      return null;
+    }
+    throw err;
+  }
 }
 
-export async function writeBlobToFolder(
-  dirHandle: DirectoryHandleLike,
-  filename: string,
+export async function writeBlobToFileHandle(
+  fileHandle: FileSystemFileHandle,
   blob: Blob
 ): Promise<void> {
-  const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
   const writable = await fileHandle.createWritable();
   try {
     await writable.write(blob);
@@ -168,6 +221,25 @@ export async function writeBlobToFolder(
     }
     throw err;
   }
+}
+
+export async function writeBlobToFolder(
+  dirHandle: DirectoryHandleLike,
+  filename: string,
+  blob: Blob
+): Promise<void> {
+  const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+  await writeBlobToFileHandle(fileHandle, blob);
+}
+
+export async function deleteFileFromFolder(
+  dirHandle: DirectoryHandleLike,
+  filename: string
+): Promise<void> {
+  if (typeof dirHandle.removeEntry !== 'function') {
+    throw new Error('This browser cannot delete files from the selected folder.');
+  }
+  await dirHandle.removeEntry(filename);
 }
 
 export interface FolderTapeEntry {
@@ -250,6 +322,8 @@ export function formatSavedDate(timestamp: number): string {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
     }).format(new Date(timestamp));
   } catch {
     return '';

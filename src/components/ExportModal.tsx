@@ -13,9 +13,13 @@ interface ExportModalProps {
   sampleCount: number;
   sampleRate: number;
   folderName: string | null;
+  supportsNativePicker: boolean;
   exporting: boolean;
   progress: number;
-  onExport: (format: ExportAudioFormat, exportTitle: string) => void;
+  replaceTarget: string | null;
+  onClearReplaceTarget: () => void;
+  onExport: (format: ExportAudioFormat, exportTitle: string, allowReplace: boolean) => void;
+  onChangeFolder?: () => void;
   onClose: () => void;
 }
 
@@ -49,9 +53,13 @@ export function ExportModal({
   sampleCount,
   sampleRate,
   folderName,
+  supportsNativePicker,
   exporting,
   progress,
+  replaceTarget,
+  onClearReplaceTarget,
   onExport,
+  onChangeFolder,
   onClose,
 }: ExportModalProps) {
   const [selected, setSelected] = useState<ExportAudioFormat>('mp3');
@@ -79,14 +87,22 @@ export function ExportModal({
     : `Filename.${selected}`;
   const destinationLabel = folderName ? `${folderName}` : 'Downloads';
 
-  const handleSubmit = () => {
+  const handleSubmit = (allowReplace: boolean) => {
     if (!hasValidName) {
       setNameHighlight(true);
       inputRef.current?.focus();
       inputRef.current?.select();
       return;
     }
-    onExport(selected, fileName.trim());
+    onExport(selected, fileName.trim(), allowReplace);
+  };
+
+  const handleChooseDifferentName = () => {
+    onClearReplaceTarget();
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    });
   };
 
   return (
@@ -141,14 +157,17 @@ export function ExportModal({
             onChange={(e) => {
               const next = e.target.value;
               setFileName(next);
+              if (replaceTarget) {
+                onClearReplaceTarget();
+              }
               if (nameHighlight && !isUnnamedValue(next)) {
                 setNameHighlight(false);
               }
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !exporting) {
+              if (e.key === 'Enter' && !exporting && !replaceTarget) {
                 e.preventDefault();
-                handleSubmit();
+                handleSubmit(false);
               }
             }}
             className={`deck-title-input w-full bg-white/70 hover:bg-white/85 focus:bg-white text-[#1e232a] font-semibold text-base px-3 py-2 rounded-md border border-black/18 shadow-inner transition-colors disabled:opacity-60 ${
@@ -170,7 +189,12 @@ export function ExportModal({
                 type="button"
                 role="radio"
                 aria-checked={isActive}
-                onClick={() => setSelected(option.id)}
+                onClick={() => {
+                  if (selected !== option.id && replaceTarget) {
+                    onClearReplaceTarget();
+                  }
+                  setSelected(option.id);
+                }}
                 className={`w-full text-left rounded-xl px-4 py-3.5 transition-colors cursor-pointer min-h-[68px] border ${
                   isActive
                     ? 'bg-white/80 border-[#1d2229] shadow-sm'
@@ -205,10 +229,51 @@ export function ExportModal({
           })}
         </fieldset>
 
-        <p className="mt-4 text-[13px] text-[#3c4552]">
-          <span className="font-semibold text-[#1b2028]">{previewName}</span> will be saved to{' '}
-          <span className="font-semibold text-[#1b2028]">{destinationLabel}</span> folder. Okay?
-        </p>
+        {replaceTarget ? (
+          <div
+            role="alert"
+            className="mt-4 rounded-xl bg-[#fbeae9] border border-[#d68d88] px-4 py-3 text-sm text-[#7e1c16] leading-relaxed"
+          >
+            <p className="font-semibold">
+              &ldquo;{replaceTarget}&rdquo; already exists in {destinationLabel}.
+            </p>
+            <p className="mt-1">
+              Do you want to replace the existing file with this export?
+            </p>
+          </div>
+        ) : (
+          <p className="mt-4 text-[13px] text-[#3c4552] leading-relaxed">
+            {folderName ? (
+              <>
+                <span className="font-semibold text-[#1b2028]">{previewName}</span> will be saved to{' '}
+                <span className="font-semibold text-[#1b2028]">{destinationLabel}</span> folder.
+              </>
+            ) : supportsNativePicker ? (
+              <>
+                <span className="font-semibold text-[#1b2028]">{previewName}</span> — you&apos;ll
+                choose where to save it in the next step.
+              </>
+            ) : (
+              <>
+                <span className="font-semibold text-[#1b2028]">{previewName}</span> will be saved to{' '}
+                <span className="font-semibold text-[#1b2028]">Downloads</span> folder.
+              </>
+            )}
+            {onChangeFolder && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={onChangeFolder}
+                  className="font-medium text-[#2d3540] underline underline-offset-4 hover:text-[#11151b] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {folderName ? 'Change folder' : 'Choose a folder'}
+                </button>
+              </>
+            )}
+          </p>
+        )}
 
         {exporting && selected === 'mp3' && (
           <div className="mt-3">
@@ -226,23 +291,47 @@ export function ExportModal({
         )}
 
         <div className="mt-6 flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={exporting}
-            className="deck-action-btn px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={exporting}
-            className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
-          >
-            {exporting && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-            <span>{exporting ? 'Exporting...' : `Export ${selected.toUpperCase()}`}</span>
-          </button>
+          {replaceTarget ? (
+            <>
+              <button
+                type="button"
+                onClick={handleChooseDifferentName}
+                disabled={exporting}
+                className="deck-action-btn px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
+              >
+                Choose different name
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSubmit(true)}
+                disabled={exporting}
+                className="deck-action-btn-danger inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
+              >
+                {exporting && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                <span>{exporting ? 'Replacing...' : 'Replace'}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={exporting}
+                className="deck-action-btn px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSubmit(false)}
+                disabled={exporting}
+                className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
+              >
+                {exporting && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                <span>{exporting ? 'Exporting...' : `Export ${selected.toUpperCase()}`}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

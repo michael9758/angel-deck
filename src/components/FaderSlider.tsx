@@ -168,9 +168,9 @@ export const FaderSlider = memo(function FaderSlider({
         {isAutoMuted ? 'Auto-muted' : isMuted ? 'Muted' : `${percentDisplay}%`}
       </span>
 
-      {/* Wide recessed vertical fader bay (exact 166px trough height: 126px travel + 20px top + 20px bottom) */}
-      <div className="relative h-[166px] w-[124px] flex items-center justify-center">
-        <div className="relative w-full h-[126px]">
+      {/* Wide recessed vertical fader bay (166px mobile / 177px desktop to align flush with transport trough) */}
+      <div className="relative h-[166px] lg:h-[177px] w-[124px] flex items-center justify-center">
+        <div className="relative w-full h-[126px] lg:h-[137px]">
           {/* Fine engraved scale ticks on left side (original mark widths preserved) */}
           {tickRatios.map((r, idx) => (
             <div
@@ -246,16 +246,18 @@ export const FaderSlider = memo(function FaderSlider({
             <div className="pointer-events-none absolute -inset-y-5 inset-x-0 rounded-[5px] fader-trough flex items-center justify-center py-5 z-0">
               {/* Subtle machined detent seat line inside the trough */}
               {detentRatio !== null && (
-                <div
-                  className="pointer-events-none absolute left-1.5 right-1.5 h-[2px] z-0 transition-colors duration-100"
-                  style={{
-                    bottom: `calc(20px + ${detentRatio * 126}px)`,
-                    transform: 'translateY(50%)',
-                    background: isAtDetent
-                      ? 'rgba(240, 124, 41, 0.8)'
-                      : 'rgba(255, 255, 255, 0.22)',
-                  }}
-                />
+                <div className="pointer-events-none absolute inset-x-1.5 inset-y-5 z-0">
+                  <div
+                    className="absolute inset-x-0 h-[2px] transition-colors duration-100"
+                    style={{
+                      bottom: `${detentRatio * 100}%`,
+                      transform: 'translateY(50%)',
+                      background: isAtDetent
+                        ? 'rgba(240, 124, 41, 0.8)'
+                        : 'rgba(255, 255, 255, 0.22)',
+                    }}
+                  />
+                </div>
               )}
               {/* Inner black slot */}
               <div className="relative h-full w-2.5 rounded-full fader-slot overflow-hidden z-[1]">

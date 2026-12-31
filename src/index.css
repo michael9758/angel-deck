@@ -449,6 +449,48 @@
     0 2px 4px rgba(14, 18, 24, 0.28);
 }
 
+/* Red variant matching .deck-action-btn cutout and bevel style */
+.deck-action-btn-danger {
+  background: linear-gradient(180deg, #e05348 0%, #cc3a30 46%, #b42b22 88%, #9a221a 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 206, 200, 0.58),
+    inset 0 -2px 1px rgba(68, 10, 8, 0.38),
+    inset 1px 0 0 rgba(255, 198, 192, 0.32),
+    inset -1px 0 0 rgba(78, 12, 8, 0.28),
+    0 -2.25px 0 0.75px #111419,
+    0 0 0 2.25px #1a1e25,
+    0 2px 4px rgba(14, 18, 24, 0.34);
+  transition: transform 100ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.deck-action-btn-danger:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ea6055 0%, #d74439 46%, #bf3229 88%, #a6271f 100%);
+}
+
+.deck-action-btn-danger:active:not(:disabled) {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, #ad2920 0%, #c13329 60%, #b42b22 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(58, 8, 6, 0.45),
+    inset 0 -1px 0 rgba(255, 198, 192, 0.22),
+    0 -1.5px 0 0.75px #111419,
+    0 0 0 2.25px #1a1e25,
+    0 1px 2px rgba(14, 18, 24, 0.28);
+}
+
+.deck-action-btn-danger:disabled {
+  opacity: 1;
+  color: rgba(255, 255, 255, 0.78);
+  background: linear-gradient(180deg, #cf7068 0%, #bf5b53 50%, #ab4a43 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 220, 0.36),
+    inset 0 -1.5px 1px rgba(68, 10, 8, 0.2),
+    0 -2.25px 0 0.75px #111419,
+    0 0 0 2.25px #1a1e25,
+    0 2px 4px rgba(14, 18, 24, 0.28);
+}
+
 /* Crisp vintage recessed black faceplate border for sliding toggle switches */
 .deck-toggle-track {
   box-shadow:
@@ -507,6 +549,7 @@
   .piano-key,
   .piano-key-rec,
   .deck-action-btn,
+  .deck-action-btn-danger,
   .deck-action-btn-primary {
     transition: none;
   }
@@ -904,6 +947,44 @@ html[data-season="christmas"] .deck-action-btn:disabled {
   box-shadow:
     inset 0 1px 0 rgba(255, 248, 228, 0.5),
     inset 0 -1.5px 1px rgba(36, 26, 12, 0.16),
+    0 -2.25px 0 0.75px #17130d,
+    0 0 0 2.25px #221c15,
+    0 2px 4px rgba(18, 14, 8, 0.28);
+}
+
+html[data-season="christmas"] .deck-action-btn-danger {
+  background: linear-gradient(180deg, #dc4e42 0%, #c4362c 46%, #aa271e 88%, #911f17 100%);
+  color: #fffaf4;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 222, 206, 0.55),
+    inset 0 -2px 1px rgba(58, 10, 6, 0.4),
+    inset 1px 0 0 rgba(255, 214, 196, 0.3),
+    inset -1px 0 0 rgba(68, 12, 8, 0.28),
+    0 -2.25px 0 0.75px #17130d,
+    0 0 0 2.25px #221c15,
+    0 2px 4px rgba(18, 14, 8, 0.34);
+}
+
+html[data-season="christmas"] .deck-action-btn-danger:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e65b4f 0%, #d04035 46%, #b62f25 88%, #9d251d 100%);
+}
+
+html[data-season="christmas"] .deck-action-btn-danger:active:not(:disabled) {
+  background: linear-gradient(180deg, #a2261d 0%, #b83026 60%, #aa271e 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(52, 8, 6, 0.45),
+    inset 0 -1px 0 rgba(255, 210, 192, 0.22),
+    0 -1.5px 0 0.75px #17130d,
+    0 0 0 2.25px #221c15,
+    0 1px 2px rgba(18, 14, 8, 0.28);
+}
+
+html[data-season="christmas"] .deck-action-btn-danger:disabled {
+  color: rgba(255, 250, 244, 0.78);
+  background: linear-gradient(180deg, #ca6c63 0%, #b8564d 50%, #a5463e 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 220, 0.34),
+    inset 0 -1.5px 1px rgba(58, 10, 6, 0.22),
     0 -2.25px 0 0.75px #17130d,
     0 0 0 2.25px #221c15,
     0 2px 4px rgba(18, 14, 8, 0.28);

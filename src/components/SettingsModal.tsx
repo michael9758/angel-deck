@@ -146,13 +146,13 @@ export function SettingsModal({
           {folderSupport !== 'ok' ? (
             <p className="text-[13px] text-[#4b5461] leading-relaxed">
               {folderSupport === 'iframe'
-                ? 'Open Angel Deck directly in its own Chrome tab (not inside an embedded preview) to link a Google Drive folder. For now, Save and Export go to your Downloads folder.'
-                : 'Preset folder saving works in Chrome or Edge on a laptop. For now, Save and Export go to your Downloads folder.'}
+                ? 'Open Angel Deck directly in its own Chrome tab (not inside an embedded preview) to link a folder. For now, Save As... and Export go to your Downloads folder.'
+                : 'Preset folder saving works in Chrome or Edge on a laptop. For now, Save As... and Export go to your Downloads folder.'}
             </p>
           ) : folderName ? (
             <div className="flex flex-col gap-3">
               <p className="text-[13px] text-[#4b5461] leading-relaxed">
-                Load lists all saved tapes in this folder. Saves and Exports will be to this folder.
+                Load lists all saved tapes in this folder. Save As... and Export will save to this folder.
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 {folderNeedsPermission && (
@@ -183,7 +183,7 @@ export function SettingsModal({
           ) : (
             <div className="flex flex-col gap-3">
               <p className="text-[13px] text-[#4b5461] leading-relaxed">
-                Pick the Google Drive folder to Save and Load tapes, and to Export recordings in. The Downloads folder will be used if a folder is not picked.
+                Pick a folder on your computer to Save As... and Load tapes, and to Export recordings in. If no folder is picked, you&apos;ll choose where to save each file (or use Downloads).
               </p>
               <div>
                 <button

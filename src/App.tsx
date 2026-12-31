@@ -29,13 +29,17 @@ import {
   type ExportAudioFormat,
 } from './audio/fileIO';
 import {
+  deleteFileFromFolder,
   ensureFolderPermission,
+  findExistingFilename,
   getPresetFolderSupport,
+  getSaveFilePickerSupport,
   isNotFoundError,
   listTapeFilesInFolder,
   pickGroupFolder,
+  pickSaveFile,
   queryFolderPermission,
-  resolveUniqueFilename,
+  writeBlobToFileHandle,
   writeBlobToFolder,
   type DirectoryHandleLike,
   type FolderSupportStatus,
@@ -64,6 +68,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { FolderRecordingsModal } from './components/FolderRecordingsModal';
 import { ExportModal } from './components/ExportModal';
+import { SaveAsModal } from './components/SaveAsModal';
 import {
   BrassCornerScrews,
   HollyHeaderArtwork,
@@ -138,8 +143,9 @@ export default function App() {
   const [titleHighlight, setTitleHighlight] = useState(false);
   const [pageFocusToken, setPageFocusToken] = useState(0);
 
-  // Preset Google Drive for Desktop folder state
+  // Preset folder state
   const [folderSupport] = useState<FolderSupportStatus>(() => getPresetFolderSupport());
+  const [savePickerSupported] = useState<boolean>(() => getSaveFilePickerSupport());
   const [groupFolderHandle, setGroupFolderHandle] = useState<DirectoryHandleLike | null>(null);
   const [groupFolderName, setGroupFolderName] = useState<string | null>(null);
   const [folderNeedsPermission, setFolderNeedsPermission] = useState(false);
@@ -148,6 +154,12 @@ export default function App() {
   const [folderLoading, setFolderLoading] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
   const [openingFilename, setOpeningFilename] = useState<string | null>(null);
+  const [deletingFilename, setDeletingFilename] = useState<string | null>(null);
+
+  // Save As modal state
+  const [saveAsModalOpen, setSaveAsModalOpen] = useState(false);
+  const [isSavingAs, setIsSavingAs] = useState(false);
+  const [saveAsReplaceTarget, setSaveAsReplaceTarget] = useState<string | null>(null);
 
   // Export modal state
   const [exportModalOpen, setExportModalOpen] = useState(false);
@@ -157,6 +169,7 @@ export default function App() {
   } | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [exportReplaceTarget, setExportReplaceTarget] = useState<string | null>(null);
 
   const titleRef = useRef(title);
   const settingsRef = useRef(settings);
@@ -170,7 +183,8 @@ export default function App() {
   });
   titleRef.current = title;
   settingsRef.current = settings;
-  modalOpenRef.current = settingsOpen || confirmNewOpen || folderModalOpen || exportModalOpen;
+  modalOpenRef.current =
+    settingsOpen || confirmNewOpen || folderModalOpen || exportModalOpen || saveAsModalOpen;
 
   const showToast = useCallback((message: string, durationMs = 4200) => {
     setToast(message);
@@ -178,21 +192,6 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), durationMs);
   }, []);
 
-  const promptForTapeName = useCallback(() => {
-    setTitleHighlight(true);
-    if (titleHighlightTimerRef.current) clearTimeout(titleHighlightTimerRef.current);
-    titleHighlightTimerRef.current = setTimeout(() => setTitleHighlight(false), 3200);
-    showToast('Please give the tape a name before saving');
-
-    const input =
-      desktopTitleInputRef.current && desktopTitleInputRef.current.offsetParent !== null
-        ? desktopTitleInputRef.current
-        : mobileTitleInputRef.current;
-    if (input) {
-      input.focus();
-      input.select();
-    }
-  }, [showToast]);
 
   const scheduleAutoSave = useCallback(
     (includeAudio = false, notify = false) => {
@@ -453,20 +452,24 @@ export default function App() {
     }
   }, [showToast]);
 
-  // Preset Google Drive folder setup helpers
-  const handleChooseGroupFolder = useCallback(async () => {
+  // Preset folder setup helpers
+  const handleChooseGroupFolder = useCallback(async (): Promise<DirectoryHandleLike | null> => {
     try {
       const handle = await pickGroupFolder();
-      if (!handle) return;
+      if (!handle) return null;
       await saveGroupFolderHandle(handle as unknown as FileSystemDirectoryHandle);
       setGroupFolderHandle(handle);
       setGroupFolderName(handle.name || 'Group Folder');
       setFolderNeedsPermission(false);
-      showToast(`Connected "${handle.name || 'Group Folder'}" folder in GDrive.`);
+      setSaveAsReplaceTarget(null);
+      setExportReplaceTarget(null);
+      showToast(`Connected "${handle.name || 'Group Folder'}" folder.`);
+      return handle;
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Could not connect that folder.';
       showToast(msg);
+      return null;
     }
   }, [showToast]);
 
@@ -475,11 +478,15 @@ export default function App() {
     const granted = await ensureFolderPermission(groupFolderHandle, 'readwrite');
     setFolderNeedsPermission(!granted);
     if (granted) {
-      showToast(`Ready to use "${groupFolderName || groupFolderHandle.name}" folder in GDrive.`);
+      showToast(`Ready to use "${groupFolderName || groupFolderHandle.name}" folder.`);
     } else {
-      showToast('Folder access was not allowed — Save and Export will use Downloads folder.');
+      showToast(
+        savePickerSupported
+          ? 'Folder access was not allowed — Save As... and Export will let you pick a location.'
+          : 'Folder access was not allowed — Save As... and Export will use Downloads folder.'
+      );
     }
-  }, [groupFolderHandle, groupFolderName, showToast]);
+  }, [groupFolderHandle, groupFolderName, savePickerSupported, showToast]);
 
   const handleDisconnectGroupFolder = useCallback(async () => {
     await clearGroupFolderHandle();
@@ -487,8 +494,12 @@ export default function App() {
     setGroupFolderName(null);
     setFolderNeedsPermission(false);
     setFolderModalOpen(false);
-    showToast('Disconnected group folder — Save and Export will use Downloads folder.');
-  }, [showToast]);
+    showToast(
+      savePickerSupported
+        ? 'Disconnected group folder — Save As... and Export will let you pick a location.'
+        : 'Disconnected group folder — Save As... and Export will use Downloads folder.'
+    );
+  }, [savePickerSupported, showToast]);
 
   const refreshFolderEntries = useCallback(async (handle: DirectoryHandleLike) => {
     setFolderLoading(true);
@@ -498,8 +509,8 @@ export default function App() {
       setFolderEntries(list);
     } catch (err) {
       const msg = isNotFoundError(err)
-        ? 'That folder could not be found. Check that Google Drive for Desktop is running, or pick the folder again in Settings.'
-        : 'Could not read recordings from that folder. Check that Google Drive for Desktop is running and try again.';
+        ? 'That folder could not be found. Check that the folder is still available, or pick it again in Settings.'
+        : 'Could not read recordings from that folder. Check that the folder is accessible and try again.';
       setFolderError(msg);
       setFolderEntries([]);
     } finally {
@@ -507,48 +518,157 @@ export default function App() {
     }
   }, []);
 
-  // File Save (.tape) / Load / Export (WAV or MP3) / New Tape
-  const handleSaveProject = useCallback(async (): Promise<boolean> => {
-    const engine = engineRef.current;
-    if (!engine) return false;
-    if (isUnnamedTitle(title)) {
-      promptForTapeName();
-      return false;
+  const handleChangeFolder = useCallback(async () => {
+    const handle = await handleChooseGroupFolder();
+    if (handle && folderModalOpen) {
+      void refreshFolderEntries(handle);
     }
+  }, [handleChooseGroupFolder, folderModalOpen, refreshFolderEntries]);
 
-    const raw = engine.getRawAudio();
-    const { blob, filename } = buildTapeProjectBlob({
-      title,
-      sampleRate: raw.sampleRate,
-      samples: raw.samples,
-      position: raw.position,
-      lastTakeStart: raw.lastTakeStart,
-      takeMarkers: raw.takeMarkers,
-    });
+  // File Save As... (.tape) / Load / Export (WAV or MP3) / New Tape
+  const handleOpenSaveAsModal = useCallback(() => {
+    setSaveAsReplaceTarget(null);
+    setSaveAsModalOpen(true);
+  }, []);
 
-    if (folderSupport === 'ok' && groupFolderHandle) {
-      const folderLabel = groupFolderName || groupFolderHandle.name || 'Group Folder';
-      const granted = await ensureFolderPermission(groupFolderHandle, 'readwrite');
-      setFolderNeedsPermission(!granted);
+  const handleConfirmSaveAs = useCallback(
+    async (saveTitle: string, allowReplace: boolean) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      const resolvedTitle = saveTitle.trim() || title;
 
-      if (granted) {
+      // Request folder permission up front while Chrome user activation is fresh
+      let canWriteToFolder = false;
+      const folderLabel = groupFolderName || groupFolderHandle?.name || 'Group Folder';
+      if (folderSupport === 'ok' && groupFolderHandle) {
+        const granted = await ensureFolderPermission(groupFolderHandle, 'readwrite');
+        setFolderNeedsPermission(!granted);
+        canWriteToFolder = granted;
+      }
+
+      if (canWriteToFolder && groupFolderHandle) {
+        if (!allowReplace) {
+          try {
+            const existing = await findExistingFilename(groupFolderHandle, resolvedTitle, '.tape');
+            if (existing) {
+              setSaveAsReplaceTarget(existing);
+              return;
+            }
+          } catch {
+            // If listing fails, fall through and attempt write with fallback
+          }
+        }
+
+        const raw = engine.getRawAudio();
+        const { blob, filename } = buildTapeProjectBlob({
+          title: resolvedTitle,
+          sampleRate: raw.sampleRate,
+          samples: raw.samples,
+          position: raw.position,
+          lastTakeStart: raw.lastTakeStart,
+          takeMarkers: raw.takeMarkers,
+        });
+        const targetName = allowReplace && saveAsReplaceTarget ? saveAsReplaceTarget : filename;
+
+        setIsSavingAs(true);
         try {
-          const uniqueName = await resolveUniqueFilename(groupFolderHandle, title, '.tape');
-          await writeBlobToFolder(groupFolderHandle, uniqueName, blob);
-          showToast(`Saved "${uniqueName}" to ${folderLabel} folder in GDrive.`);
-          return true;
+          await writeBlobToFolder(groupFolderHandle, targetName, blob);
+          setTitle(resolvedTitle);
+          scheduleAutoSave(false);
+          setSaveAsReplaceTarget(null);
+          setSaveAsModalOpen(false);
+          showToast(
+            allowReplace && saveAsReplaceTarget
+              ? `Replaced "${targetName}" in ${folderLabel} folder.`
+              : `Saved "${targetName}" to ${folderLabel} folder.`
+          );
         } catch {
           triggerDownload(blob, filename);
+          setTitle(resolvedTitle);
+          scheduleAutoSave(false);
+          setSaveAsReplaceTarget(null);
+          setSaveAsModalOpen(false);
           showToast(`Could not reach ${folderLabel} — saved "${filename}" to Downloads folder.`);
-          return true;
+        } finally {
+          setIsSavingAs(false);
+        }
+        return;
+      }
+
+      const suggestedName = `${sanitizeFilename(resolvedTitle)}.tape`;
+      if (savePickerSupported) {
+        let pickedHandle: FileSystemFileHandle | null = null;
+        let pickerFailed = false;
+        try {
+          pickedHandle = await pickSaveFile(suggestedName, {
+            description: 'Angel Deck Tape Project',
+            mimeType: 'application/octet-stream',
+            extension: '.tape',
+          });
+        } catch {
+          pickerFailed = true;
+        }
+
+        if (!pickerFailed && !pickedHandle) {
+          // User cancelled native Save As dialog
+          return;
+        }
+
+        if (pickedHandle) {
+          const savedTitle = pickedHandle.name.replace(/\.tape$/i, '').trim() || resolvedTitle;
+          const raw = engine.getRawAudio();
+          const { blob } = buildTapeProjectBlob({
+            title: savedTitle,
+            sampleRate: raw.sampleRate,
+            samples: raw.samples,
+            position: raw.position,
+            lastTakeStart: raw.lastTakeStart,
+            takeMarkers: raw.takeMarkers,
+          });
+          setIsSavingAs(true);
+          try {
+            await writeBlobToFileHandle(pickedHandle, blob);
+            setTitle(savedTitle);
+            scheduleAutoSave(false);
+            setSaveAsReplaceTarget(null);
+            setSaveAsModalOpen(false);
+            showToast(`Saved "${pickedHandle.name}".`);
+            return;
+          } catch {
+            // Fall through to browser download
+          } finally {
+            setIsSavingAs(false);
+          }
         }
       }
-    }
 
-    triggerDownload(blob, filename);
-    showToast(`Saved "${filename}" to Downloads folder.`);
-    return true;
-  }, [title, folderSupport, groupFolderHandle, groupFolderName, showToast, promptForTapeName]);
+      const raw = engine.getRawAudio();
+      const { blob, filename } = buildTapeProjectBlob({
+        title: resolvedTitle,
+        sampleRate: raw.sampleRate,
+        samples: raw.samples,
+        position: raw.position,
+        lastTakeStart: raw.lastTakeStart,
+        takeMarkers: raw.takeMarkers,
+      });
+      triggerDownload(blob, filename);
+      setTitle(resolvedTitle);
+      scheduleAutoSave(false);
+      setSaveAsReplaceTarget(null);
+      setSaveAsModalOpen(false);
+      showToast(`Saved "${filename}" to Downloads folder.`);
+    },
+    [
+      title,
+      folderSupport,
+      groupFolderHandle,
+      groupFolderName,
+      saveAsReplaceTarget,
+      savePickerSupported,
+      scheduleAutoSave,
+      showToast,
+    ]
+  );
 
   const handleLoadClick = useCallback(async () => {
     if (folderSupport === 'ok' && groupFolderHandle) {
@@ -604,6 +724,39 @@ export default function App() {
     [showToast, scheduleAutoSave]
   );
 
+  const handleDeleteFolderEntry = useCallback(
+    async (entry: FolderTapeEntry): Promise<boolean> => {
+      if (!groupFolderHandle) return false;
+      const folderLabel = groupFolderName || groupFolderHandle.name || 'Group Folder';
+      const granted = await ensureFolderPermission(groupFolderHandle, 'readwrite');
+      setFolderNeedsPermission(!granted);
+      if (!granted) {
+        showToast('Folder access was not allowed — could not delete this file.');
+        return false;
+      }
+
+      setDeletingFilename(entry.filename);
+      try {
+        await deleteFileFromFolder(groupFolderHandle, entry.filename);
+        setFolderEntries((prev) => prev.filter((item) => item.filename !== entry.filename));
+        showToast(`Deleted "${entry.filename}" from ${folderLabel} folder.`);
+        return true;
+      } catch (err) {
+        const msg = isNotFoundError(err)
+          ? `"${entry.filename}" was already moved or deleted.`
+          : `Could not delete "${entry.filename}" from ${folderLabel}.`;
+        if (isNotFoundError(err)) {
+          setFolderEntries((prev) => prev.filter((item) => item.filename !== entry.filename));
+        }
+        showToast(msg);
+        return false;
+      } finally {
+        setDeletingFilename(null);
+      }
+    },
+    [groupFolderHandle, groupFolderName, showToast]
+  );
+
   const handleFileSelected = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -644,15 +797,18 @@ export default function App() {
       sampleRate: raw.sampleRate,
     });
     setExportProgress(0);
+    setExportReplaceTarget(null);
     setExportModalOpen(true);
   }, [showToast]);
 
   const handleConfirmExport = useCallback(
-    async (format: ExportAudioFormat, exportTitle: string) => {
+    async (format: ExportAudioFormat, exportTitle: string, allowReplace: boolean) => {
       const snapshot = exportAudioSnapshot;
       if (!snapshot) return;
 
       const resolvedTitle = exportTitle.trim() || title;
+      const ext = format === 'mp3' ? '.mp3' : '.wav';
+      const fallbackFilename = `${sanitizeFilename(resolvedTitle)}${ext}`;
 
       // Request folder permission up front while Chrome user activation is fresh
       let canWriteToFolder = false;
@@ -663,36 +819,100 @@ export default function App() {
         canWriteToFolder = granted;
       }
 
-      setIsExporting(true);
-      setExportProgress(0);
-
-      try {
-        const ext = format === 'mp3' ? '.mp3' : '.wav';
-        const blob =
-          format === 'mp3'
-            ? await buildMp3Blob(snapshot.samples, snapshot.sampleRate, setExportProgress)
-            : buildWavBlob(snapshot.samples, snapshot.sampleRate);
-
-        const fallbackFilename = `${sanitizeFilename(resolvedTitle)}${ext}`;
-
-        if (canWriteToFolder && groupFolderHandle) {
+      if (canWriteToFolder && groupFolderHandle) {
+        if (!allowReplace) {
           try {
-            const uniqueName = await resolveUniqueFilename(groupFolderHandle, resolvedTitle, ext);
-            await writeBlobToFolder(groupFolderHandle, uniqueName, blob);
+            const existing = await findExistingFilename(groupFolderHandle, resolvedTitle, ext);
+            if (existing) {
+              setExportReplaceTarget(existing);
+              return;
+            }
+          } catch {
+            // If listing fails, fall through and attempt export
+          }
+        }
+
+        const targetName =
+          allowReplace && exportReplaceTarget ? exportReplaceTarget : fallbackFilename;
+
+        setIsExporting(true);
+        setExportProgress(0);
+        try {
+          const blob =
+            format === 'mp3'
+              ? await buildMp3Blob(snapshot.samples, snapshot.sampleRate, setExportProgress)
+              : buildWavBlob(snapshot.samples, snapshot.sampleRate);
+
+          try {
+            await writeBlobToFolder(groupFolderHandle, targetName, blob);
+            setExportReplaceTarget(null);
             setExportModalOpen(false);
-            showToast(`Saved "${uniqueName}" to ${folderLabel} folder in GDrive.`);
+            showToast(
+              allowReplace && exportReplaceTarget
+                ? `Replaced "${targetName}" in ${folderLabel} folder.`
+                : `Saved "${targetName}" to ${folderLabel} folder.`
+            );
             return;
           } catch {
             triggerDownload(blob, fallbackFilename);
+            setExportReplaceTarget(null);
             setExportModalOpen(false);
             showToast(
               `Could not reach ${folderLabel} — saved "${fallbackFilename}" to Downloads folder.`
             );
             return;
           }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Could not export this recording.';
+          showToast(msg);
+        } finally {
+          setIsExporting(false);
+          setExportProgress(0);
+        }
+        return;
+      }
+
+      // Open native Save As picker before MP3 encoding so user activation stays valid
+      let pickedHandle: FileSystemFileHandle | null = null;
+      if (savePickerSupported) {
+        let pickerFailed = false;
+        try {
+          pickedHandle = await pickSaveFile(fallbackFilename, {
+            description: format === 'mp3' ? 'MP3 Audio File' : 'WAV Audio File',
+            mimeType: format === 'mp3' ? 'audio/mpeg' : 'audio/wav',
+            extension: ext,
+          });
+        } catch {
+          pickerFailed = true;
+        }
+        if (!pickerFailed && !pickedHandle) {
+          // User cancelled native Save As dialog
+          return;
+        }
+      }
+
+      setIsExporting(true);
+      setExportProgress(0);
+      try {
+        const blob =
+          format === 'mp3'
+            ? await buildMp3Blob(snapshot.samples, snapshot.sampleRate, setExportProgress)
+            : buildWavBlob(snapshot.samples, snapshot.sampleRate);
+
+        if (pickedHandle) {
+          try {
+            await writeBlobToFileHandle(pickedHandle, blob);
+            setExportReplaceTarget(null);
+            setExportModalOpen(false);
+            showToast(`Saved "${pickedHandle.name}".`);
+            return;
+          } catch {
+            // Fall through to browser download
+          }
         }
 
         triggerDownload(blob, fallbackFilename);
+        setExportReplaceTarget(null);
         setExportModalOpen(false);
         showToast(`Saved "${fallbackFilename}" to Downloads folder.`);
       } catch (err) {
@@ -703,7 +923,16 @@ export default function App() {
         setExportProgress(0);
       }
     },
-    [exportAudioSnapshot, folderSupport, groupFolderHandle, groupFolderName, title, showToast]
+    [
+      exportAudioSnapshot,
+      exportReplaceTarget,
+      folderSupport,
+      groupFolderHandle,
+      groupFolderName,
+      savePickerSupported,
+      title,
+      showToast,
+    ]
   );
 
   const handleRequestNewTape = useCallback(() => {
@@ -728,8 +957,18 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       // Allow closing modals or the compact menu with Escape
       if (e.key === 'Escape') {
+        if (saveAsModalOpen) {
+          if (!isSavingAs) {
+            setSaveAsReplaceTarget(null);
+            setSaveAsModalOpen(false);
+          }
+          return;
+        }
         if (exportModalOpen) {
-          if (!isExporting) setExportModalOpen(false);
+          if (!isExporting) {
+            setExportReplaceTarget(null);
+            setExportModalOpen(false);
+          }
           return;
         }
         if (folderModalOpen) {
@@ -856,6 +1095,8 @@ export default function App() {
     settingsOpen,
     confirmNewOpen,
     folderModalOpen,
+    saveAsModalOpen,
+    isSavingAs,
     exportModalOpen,
     isExporting,
     menuOpen,
@@ -973,18 +1214,18 @@ export default function App() {
 
             <button
               type="button"
-              onClick={handleSaveProject}
-              title="Save project file"
+              onClick={handleOpenSaveAsModal}
+              title="Save tape as..."
               className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0"
             >
               <Save className="w-4 h-4 shrink-0" />
-              <span>Save</span>
+              <span>Save As...</span>
             </button>
 
             <button
               type="button"
               onClick={handleLoadClick}
-              title="Load project file"
+              title="Load tape file"
               className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0"
             >
               <FolderOpen className="w-4 h-4 shrink-0" />
@@ -995,7 +1236,7 @@ export default function App() {
               type="button"
               onClick={handleOpenExportModal}
               disabled={!engineState.hasAudio}
-              title="Export recording as MP3 or WAV"
+              title="Export tape as an MP3 or WAV file"
               className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <Download className="w-4 h-4 shrink-0" />
@@ -1015,7 +1256,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              title="Audio quality settings and keyboard shortcuts"
+              title="Set save folder and audio quality and see keyboard shortcuts"
               aria-label="Open deck settings and keyboard shortcuts"
               className="deck-action-btn inline-flex items-center justify-center p-2 rounded-md min-h-[42px] min-w-[42px] cursor-pointer shrink-0"
             >
@@ -1068,18 +1309,14 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (isUnnamedTitle(title)) {
-                      promptForTapeName();
-                      return;
-                    }
                     setMenuOpen(false);
-                    void handleSaveProject();
+                    handleOpenSaveAsModal();
                   }}
-                  title="Save project file"
+                  title="Save tape as..."
                   className="deck-action-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
                 >
                   <Save className="w-4 h-4 shrink-0" />
-                  <span>Save</span>
+                  <span>Save As...</span>
                 </button>
 
                 <button
@@ -1088,7 +1325,7 @@ export default function App() {
                     setMenuOpen(false);
                     void handleLoadClick();
                   }}
-                  title="Load project file"
+                  title="Load tape file"
                   className="deck-action-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
                 >
                   <FolderOpen className="w-4 h-4 shrink-0" />
@@ -1128,7 +1365,7 @@ export default function App() {
                     setSettingsOpen(true);
                     setMenuOpen(false);
                   }}
-                  title="Audio quality settings and keyboard shortcuts"
+                  title="Set save folder and audio quality and see keyboard shortcuts"
                   aria-label="Open deck settings and keyboard shortcuts"
                   className="deck-action-btn col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
                 >
@@ -1197,7 +1434,7 @@ export default function App() {
                   />
                 </span>
                 <span className="text-[11px] font-semibold tracking-[0.12em] sm:tracking-[0.14em] uppercase text-[#1e232a] whitespace-nowrap">
-                  <span className="sm:hidden">VU Meter &amp; Levels</span>
+                  <span className="sm:hidden">Counter · Levels</span>
                   <span className="hidden sm:inline">VU Meter · Counter · Levels</span>
                 </span>
               </div>
@@ -1491,13 +1728,37 @@ export default function App() {
         loading={folderLoading}
         error={folderError}
         openingFilename={openingFilename}
+        deletingFilename={deletingFilename}
         onSelectEntry={(entry) => void handleOpenFolderEntry(entry)}
+        onDeleteEntry={handleDeleteFolderEntry}
         onBrowseOther={() => {
           setFolderModalOpen(false);
           fileInputRef.current?.click();
         }}
+        onChangeFolder={folderSupport === 'ok' ? () => void handleChangeFolder() : undefined}
         onRetry={() => void handleRetryFolderLoad()}
         onClose={() => setFolderModalOpen(false)}
+      />
+
+      {/* Save As Project File (.tape) */}
+      <SaveAsModal
+        open={saveAsModalOpen}
+        title={title}
+        folderName={
+          folderSupport === 'ok' && groupFolderHandle
+            ? groupFolderName || groupFolderHandle.name || 'Group Folder'
+            : null
+        }
+        supportsNativePicker={savePickerSupported}
+        saving={isSavingAs}
+        replaceTarget={saveAsReplaceTarget}
+        onClearReplaceTarget={() => setSaveAsReplaceTarget(null)}
+        onSave={(saveTitle, allowReplace) => void handleConfirmSaveAs(saveTitle, allowReplace)}
+        onChangeFolder={folderSupport === 'ok' ? () => void handleChangeFolder() : undefined}
+        onClose={() => {
+          setSaveAsReplaceTarget(null);
+          setSaveAsModalOpen(false);
+        }}
       />
 
       {/* Export Audio Format Picker (MP3 or WAV) */}
@@ -1511,17 +1772,26 @@ export default function App() {
             ? groupFolderName || groupFolderHandle.name || 'Group Folder'
             : null
         }
+        supportsNativePicker={savePickerSupported}
         exporting={isExporting}
         progress={exportProgress}
-        onExport={(fmt, exportTitle) => void handleConfirmExport(fmt, exportTitle)}
-        onClose={() => setExportModalOpen(false)}
+        replaceTarget={exportReplaceTarget}
+        onClearReplaceTarget={() => setExportReplaceTarget(null)}
+        onExport={(fmt, exportTitle, allowReplace) =>
+          void handleConfirmExport(fmt, exportTitle, allowReplace)
+        }
+        onChangeFolder={folderSupport === 'ok' ? () => void handleChangeFolder() : undefined}
+        onClose={() => {
+          setExportReplaceTarget(null);
+          setExportModalOpen(false);
+        }}
       />
 
       {/* Safe New Tape Confirmation */}
       <ConfirmModal
         open={confirmNewOpen}
         title="Start a fresh blank tape?"
-        message="This will clear the current recording from the deck. Make sure you've clicked Save or Export if you'd like to keep a copy."
+        message="This step wipes the autosaved tape from the browser. Use Save As... or Export first to keep a copy of the tape."
         confirmLabel="Clear & Start New"
         onConfirm={handleConfirmNewTape}
         onCancel={() => setConfirmNewOpen(false)}
