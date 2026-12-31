@@ -1239,7 +1239,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLoadClick}
-              title="Load tape file"
+              title="Load tape"
               className="deck-action-btn inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap shrink-0"
             >
               <FolderOpen className="w-4 h-4 shrink-0" />
@@ -1270,7 +1270,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              title="Set save folder and audio quality and see keyboard shortcuts"
+              title="Set default folder, audio quality and see keyboard shortcuts"
               aria-label="Open deck settings and keyboard shortcuts"
               className="deck-action-btn inline-flex items-center justify-center p-2 rounded-md min-h-[42px] min-w-[42px] cursor-pointer shrink-0"
             >
@@ -1341,7 +1341,7 @@ export default function App() {
                     setMenuOpen(false);
                     void handleLoadClick();
                   }}
-                  title="Load tape file"
+                  title="Load tape"
                   className="deck-action-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
                 >
                   <FolderOpen className="w-4 h-4 shrink-0" />
@@ -1381,7 +1381,7 @@ export default function App() {
                     setSettingsOpen(true);
                     setMenuOpen(false);
                   }}
-                  title="Set save folder and audio quality and see keyboard shortcuts"
+                  title="Set default folder, audio quality and see keyboard shortcuts"
                   aria-label="Open deck settings and keyboard shortcuts"
                   className="deck-action-btn col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-semibold min-h-[42px] cursor-pointer whitespace-nowrap"
                 >

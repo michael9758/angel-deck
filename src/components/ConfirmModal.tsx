@@ -48,7 +48,7 @@ export function ConfirmModal({
           <button
             type="button"
             onClick={onConfirm}
-            className="px-4 py-2 rounded-lg text-sm font-semibold bg-[#c9342b] text-white hover:bg-[#b52d25] transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+            className="deck-action-btn-danger px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer whitespace-nowrap"
           >
             {confirmLabel}
           </button>
