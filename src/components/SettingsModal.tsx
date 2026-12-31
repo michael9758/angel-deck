@@ -183,7 +183,7 @@ export function SettingsModal({
           ) : (
             <div className="flex flex-col gap-3">
               <p className="text-[13px] text-[#4b5461] leading-relaxed">
-                Pick a folder on your computer to Save As... and Load tapes, and to Export recordings in. If no folder is picked, you&apos;ll choose where to save each file (or use Downloads).
+                Pick a folder on your computer to Save As... and Load tapes from, and to Export recordings in. If no folder is picked, you can choose where to save each file (the Downloads folder is the default).
               </p>
               <div>
                 <button

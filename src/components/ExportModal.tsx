@@ -268,7 +268,7 @@ export function ExportModal({
                   onClick={onChangeFolder}
                   className="font-medium text-[#2d3540] underline underline-offset-4 hover:text-[#11151b] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  {folderName ? 'Change folder' : 'Choose a folder'}
+                  {folderName ? 'Change folder' : 'Change folder'}
                 </button>
               </>
             )}

@@ -26,7 +26,6 @@ export function SaveAsModal({
   open,
   title,
   folderName,
-  supportsNativePicker,
   saving,
   replaceTarget,
   onClearReplaceTarget,
@@ -59,7 +58,7 @@ export function SaveAsModal({
   const hasValidName = !isUnnamedValue(fileName);
   const previewName = hasValidName
     ? `${sanitizeFilename(fileName)}.tape`
-    : 'Filename.tape';
+    : 'untitled.tape';
   const destinationLabel = folderName || 'Downloads';
 
   const handleSubmit = (allowReplace: boolean) => {
@@ -169,22 +168,8 @@ export function SaveAsModal({
           </div>
         ) : (
           <p className="mt-4 text-[13px] text-[#3c4552] leading-relaxed">
-            {folderName ? (
-              <>
-                <span className="font-semibold text-[#1b2028]">{previewName}</span> will be saved to{' '}
-                <span className="font-semibold text-[#1b2028]">{destinationLabel}</span> folder.
-              </>
-            ) : supportsNativePicker ? (
-              <>
-                <span className="font-semibold text-[#1b2028]">{previewName}</span> — you&apos;ll
-                choose where to save it in the next step.
-              </>
-            ) : (
-              <>
-                <span className="font-semibold text-[#1b2028]">{previewName}</span> will be saved to{' '}
-                <span className="font-semibold text-[#1b2028]">Downloads</span> folder.
-              </>
-            )}
+            <span className="font-semibold text-[#1b2028]">{previewName}</span> will be saved to{' '}
+            <span className="font-semibold text-[#1b2028]">{destinationLabel}</span> folder.
             {onChangeFolder && (
               <>
                 {' '}
@@ -194,7 +179,7 @@ export function SaveAsModal({
                   onClick={onChangeFolder}
                   className="font-medium text-[#2d3540] underline underline-offset-4 hover:text-[#11151b] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  {folderName ? 'Change folder' : 'Choose a folder'}
+                  Change folder
                 </button>
               </>
             )}

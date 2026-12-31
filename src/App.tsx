@@ -331,6 +331,18 @@ export default function App() {
     scheduleAutoSave();
   };
 
+  const handleTitleFocus = () => {
+    if (title.trim().toLowerCase() === 'untitled recording') {
+      setTitle('');
+    }
+  };
+
+  const handleTitleBlur = () => {
+    if (!title.trim()) {
+      setTitle('Untitled Recording');
+    }
+  };
+
   // Transport actions
   const handlePlay = useCallback(() => {
     engineRef.current?.play();
@@ -1204,6 +1216,8 @@ export default function App() {
               type="text"
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
+              onFocus={handleTitleFocus}
+              onBlur={handleTitleBlur}
               aria-label="Recording title"
               placeholder="Untitled Recording"
               maxLength={80}
@@ -1296,6 +1310,8 @@ export default function App() {
                   type="text"
                   value={title}
                   onChange={(e) => handleTitleChange(e.target.value)}
+                  onFocus={handleTitleFocus}
+                  onBlur={handleTitleBlur}
                   aria-label="Recording title"
                   placeholder="Untitled Recording"
                   maxLength={80}

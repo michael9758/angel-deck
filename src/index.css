@@ -1092,7 +1092,7 @@ html[data-season="christmas"] .deck-label-rec-active {
   }
 
   /* Keep open aluminum space between ANGEL DECK and the title input on compact laptops */
-  html[data-season="christmas"] .deck-title-input {
+  html[data-season="christmas"] header .deck-title-input {
     width: 192px;
   }
 }
@@ -1104,7 +1104,7 @@ html[data-season="christmas"] .deck-label-rec-active {
     top: -27px;
   }
 
-  html[data-season="christmas"] .deck-title-input {
+  html[data-season="christmas"] header .deck-title-input {
     width: 236px;
   }
 }
